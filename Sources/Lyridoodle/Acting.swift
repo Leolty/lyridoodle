@@ -50,6 +50,9 @@ extension Pose {
       let bye = ease((leave - 0.19) / 0.29) * (1 - ease((leave - 0.64) / 0.38))
       turn = mix(turn, 0.5, ease(leave / 0.46))
       turn = mix(turn, left ? 1 : 0, ease((leave - 0.58) / 0.4))
+      // Wake with a small smile. One natural blink can otherwise fall
+      // halfway through the turn and leave the eyes half closed twice.
+      squint = ease(leave / 0.15) * (1 - ease((leave - 0.16) / 0.17))
       attention = bye
       paw = bye * (dog ? 1 : 0.46)
       center += left ? -distance : distance

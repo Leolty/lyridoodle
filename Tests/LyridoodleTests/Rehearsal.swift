@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import simd
 
 @testable import Lyridoodle
 
@@ -128,6 +129,38 @@ import Testing
         let score = Score(width: width, style: look)
         #expect(score.lines.allSatisfy { $0.right <= width - Score.margin })
       }
+    }
+  }
+}
+
+@Test func facesBelongToTheSkull() {
+  let score = Score(width: 1670)
+  for artist: Artist in [.pencil, .brush] {
+    for turn in stride(from: 0.0, through: 1, by: 0.05) {
+      var pose = Pose(artist: artist, center: 0, clock: 1, travel: 0, writing: 0, turn: turn)
+      for rest in [0.0, 1] {
+        pose.still = rest
+        let face = Face(pose, pose.bones())
+        // Square axes with the crown up, so a smile cannot slide onto a cheek.
+        #expect(abs(simd_dot(face.forward, face.up)) < 0.001)
+        #expect(abs(simd_dot(face.forward, face.side)) < 0.001)
+        #expect(face.up.y > 0.4)
+        // In profile he still looks a little towards us, whichever way he walks.
+        let toUs = F4(sin(pose.yaw), 0, cos(pose.yaw), 0)
+        #expect(simd_dot(face.forward, toUs) > 0.2)
+        // The ears mirror each other across the nose.
+        #expect(abs(face.ears.0.z + face.ears.2.z) < 0.01)
+      }
+    }
+  }
+  // Her brush stays the highest point, and his nose is the pencil lead.
+  for t in stride(from: 0.0, to: score.duration, by: 0.07) {
+    let cue = score.cue(at: t)
+    let pose = Pose.writer(cue, clock: t)
+    let bones = pose.bones()
+    let tool = bones[pose.artist == .pencil ? 15 : 22].end
+    for ear in bones[23...24] {
+      #expect(max(ear.start.y + ear.start.w, ear.end.y + ear.end.w) < tool.y + tool.w - 0.5)
     }
   }
 }

@@ -40,7 +40,7 @@ import Metal
     }
     star(228, 626, 42)
     star(723, 834, 32)
-    star(822, 378, 48)
+    star(839, 322, 44)
     ctx.move(to: CGPoint(x: 206, y: 711))
     ctx.addCurve(
       to: CGPoint(x: 450, y: 765), control1: CGPoint(x: 316, y: 822),
@@ -68,7 +68,8 @@ import Metal
   static func generate() throws {
     let folder = URL(fileURLWithPath: "build/Lyridoodle.iconset")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let actor = Pose(artist: .pencil, center: 0, clock: 1.23, travel: 11, writing: 1, stride: 0.15)
+    var actor = Pose(artist: .pencil, center: 0, clock: 1.23, travel: 11, writing: 1, stride: 0.15)
+    actor.attention = 0.22
     let source = Portraits.render(
       [actor], scale: 20, columns: 1, painter: try Painter(scale: 20), transparent: true)
     for points in [16, 32, 128, 256, 512] {

@@ -33,7 +33,7 @@ The pencil menu identifies the timing source. With line timing alone, Lyridoodle
 
 - `Score.swift` measures lines with Core Text and schedules passes across the available width.
 - `Rig.swift` and `Acting.swift` pose the animals around the writing contact. The pause clock runs independently of the lyric clock.
-- `Coat.swift` and `Fleece.swift` shade the continuous surfaces and comb the short fur in Metal. The live app draws two small tiles. Only the local preview page uses exported animation.
+- `Coat.swift` shades the animals in Metal. Their eyes, ears and smiles follow the head as it turns. Scalloped markings keep the silhouettes legible at Dock size. The live app draws two small tiles. Only the local preview page uses exported animation.
 - `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
 - `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
 

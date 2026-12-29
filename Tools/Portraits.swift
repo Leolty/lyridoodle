@@ -100,6 +100,12 @@ import Metal
       painter: painter)
     try NSBitmapImageRep(cgImage: expressions).representation(using: .png, properties: [:])!.write(
       to: folder.appendingPathComponent("Acting.png"))
+    let waking = [3.29, 3.37, 3.43, 3.48, 3.52, 3.76].flatMap { t in
+      [reaction(2.24, .stopped(t)), reaction(12.25, .stopped(t - 0.84))]
+    }
+    let wake = render(waking, scale: 3, columns: 4, painter: try Painter(scale: 3))
+    try NSBitmapImageRep(cgImage: wake).representation(using: .png, properties: [:])!.write(
+      to: folder.appendingPathComponent("Waking.png"))
     if CommandLine.arguments.contains("--motion") {
       let size = 4
       let p = try Painter(scale: size)
