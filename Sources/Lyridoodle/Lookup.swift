@@ -19,6 +19,9 @@ actor Lookup {
     c.httpAdditionalHeaders = ["User-Agent": "Lyridoodle/0.1 (macOS)"]
     return URLSession(configuration: c)
   }()
+  typealias Fetch = @Sendable (URL) async throws -> Data
+  private let fetch: Fetch?
+  init(fetch: Fetch? = nil) { self.fetch = fetch }
   private var index: Catalogue?
   private var cache: [(Recording, Sheet)] = []
   static func search(_ r: Recording) -> URL {
@@ -32,7 +35,12 @@ actor Lookup {
     return parts.url!
   }
   static func best(_ data: Data, for song: Recording) throws -> Sheet? {
-    let records = try JSONDecoder().decode([LibraryRecord].self, from: data)
+    // Ignore an incomplete record without losing the other hits.
+    struct Hit: Decodable {
+      let record: LibraryRecord?
+      init(from decoder: Decoder) throws { record = try? LibraryRecord(from: decoder) }
+    }
+    let records = try JSONDecoder().decode([Hit].self, from: data).compactMap(\.record)
     let candidates = records.filter { record in
       guard let seconds = record.duration, abs(seconds - song.duration) <= 2.5,
         record.syncedLyrics != nil
@@ -44,8 +52,11 @@ actor Lookup {
       let rows = Timings.lrc(item.syncedLyrics ?? "", duration: song.duration)
       guard !rows.isEmpty else { continue }
       let sheet = Sheet(rows: rows, source: "LRCLIB")
-      if sheet.detailed { return sheet }
-      if fallback == nil { fallback = sheet }
+      if let current = fallback {
+        if sheet.improves(current) { fallback = sheet }
+      } else {
+        fallback = sheet
+      }
     }
     return fallback
   }
@@ -90,6 +101,7 @@ actor Lookup {
 
   private func get(_ url: URL) async throws -> Data {
     try Task.checkCancellation()
+    if let fetch { return try await fetch(url) }
     let (data, res) = try await session.data(from: url)
     guard let http = res as? HTTPURLResponse, http.statusCode == 200, data.count < 32_000_000 else {
       throw URLError(.badServerResponse)
@@ -100,15 +112,17 @@ actor Lookup {
     if let hit = cache.first(where: { $0.0 == song }) { return hit.1 }
     var answer: Sheet?
     var failed = false
+    var searchFailed = false
     for query in song.queries {
       do { answer = try Self.best(try await get(Self.search(query)), for: song) } catch {
-        failed = true
+        searchFailed = true
+        break  // No further spellings while this service is down.
       }
       if answer != nil { break }
     }
     try Task.checkCancellation()
-    if let answer, !answer.detailed { await early(answer) }
-    if answer?.detailed != true {
+    if let answer, !answer.rows.allSatisfy(\.exact) { await early(answer) }
+    if answer?.rows.allSatisfy(\.exact) != true {
       do {
         if index == nil {
           let raw = try await get(URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!)
@@ -125,25 +139,18 @@ actor Lookup {
           }
           let rows = TTML.read(data, duration: song.duration)
           guard !rows.isEmpty else { continue }
-          if let answer {
-            // Reject a differently paced cover or cut. Last vocals need not end
-            // at track duration, so compare the vocal timeline as well.
-            guard abs(rows[0].start - answer.rows[0].start) < 4,
-              abs(rows.last!.start - answer.rows.last!.start) < 8
-            else { continue }
-          }
-          if rows.contains(where: \.exact) || answer == nil {
-            answer = Sheet(rows: rows, source: "AMLL")
-            break
-          }
+          let candidate = Sheet(rows: rows, source: "AMLL")
+          if let answer, !candidate.improves(answer) { continue }
+          answer = candidate
+          if rows.allSatisfy(\.exact) { break }
         }
       } catch { failed = true }
     }
     try Task.checkCancellation()
     if let answer {
-      cache.insert((song, answer), at: 0)
+      if !failed || answer.detailed { cache.insert((song, answer), at: 0) }
       if cache.count > 6 { cache.removeLast() }
-    } else if failed {
+    } else if failed || searchFailed {
       throw URLError(.cannotLoadFromNetwork)
     }
     return answer

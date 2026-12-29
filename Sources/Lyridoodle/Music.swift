@@ -29,6 +29,7 @@ import AppKit
       end timeout
       """)
   private var poll: Timer?
+  private var misses = 0
   var enabled = false
   var update: ((State) -> Void)?
   init() {
@@ -53,6 +54,7 @@ import AppKit
   func setEnabled(_ value: Bool) {
     enabled = value
     poll?.invalidate()
+    misses = 0
     if value { sample() }
   }
   @objc func sample() {
@@ -65,9 +67,19 @@ import AppKit
     }
     var error: NSDictionary?
     guard let reply = script?.executeAndReturnError(&error), error == nil else {
-      update?(.unavailable)
+      let code = error?[NSAppleScript.errorNumber] as? Int
+      if code == -1743 || code == -1744 {
+        update?(.unavailable)
+        return
+      }
+      // Music briefly has no current track when it crosses an album or
+      // stream boundary. Give it another sample before clearing the stage.
+      misses += 1
+      if misses == 2 { update?(.stopped) }
+      schedule(misses < 3 ? 0.45 : 4)
       return
     }
+    misses = 0
     var delay = 5.0
     if reply.numberOfItems >= 6, let title = reply.atIndex(2)?.stringValue,
       let artist = reply.atIndex(3)?.stringValue,
@@ -85,6 +97,11 @@ import AppKit
     } else {
       update?(.stopped)
     }
+    schedule(delay)
+  }
+  private func schedule(_ delay: Double) {
+    poll?.invalidate()
+    guard enabled else { return }
     poll = Timer.scheduledTimer(
       timeInterval: delay, target: self, selector: #selector(sample), userInfo: nil, repeats: false)
   }

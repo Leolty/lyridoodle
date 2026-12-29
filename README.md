@@ -19,6 +19,8 @@ open build/Lyridoodle.app
 
 The app starts with a silent rehearsal. Click the pencil in the menu bar, choose **Settings**, then turn on **Follow Apple Music**. Allow Lyridoodle to read Music's current track when macOS asks. You can change that permission in System Settings under Privacy & Security → Automation. This is a locally signed development build.
 
+Click the evening sky in **Settings** to see the handoff again. With automatic choices enabled and no song playing, each click tries another fictional track. The samples stay local.
+
 **By genre** chooses lettering from the genre Music provides. Unknown genres use Rounded. Pick a specific face to keep it across songs. **Per song** picks a repeatable paint color from the title and artist. Choose a swatch for the same paint every time.
 
 The overlay passes clicks through. Bring the pointer close and the words fade around it. Pause to see who looks up. When playback stops, the animals have a short nap, take one last look and walk off.
@@ -27,13 +29,15 @@ The overlay passes clicks through. Bring the pointer close and the words fade ar
 
 Lyridoodle sends the song title and artist to LRCLIB. It checks recording length locally. When word timing is missing, it searches the public AMLL catalog locally and downloads candidate TTML files from GitHub by their catalog filenames. Genre, playback position and recording length stay on the Mac. The app uses an ephemeral network session and keeps up to six matched lyric sheets in memory.
 
-The pencil menu identifies the timing source. With line timing alone, Lyridoodle estimates how long to spend on each word. Matching and sync can vary by version. If no timed lyrics match, the overlay stays clear.
+The pencil menu identifies the timing source. When a search takes a moment, the dachshund comes out to sniff around. The first match can start immediately. If a more detailed match arrives during a line, the switch waits for the next vocal entrance. With line timing alone, Lyridoodle estimates how long to spend on each word. Matching and sync can vary by version. If no timed lyrics match, the overlay stays clear.
 
 ## Inside
 
 - `Score.swift` measures lines with Core Text and schedules passes across the available width.
+- `Playback.swift` reconciles Music position samples and chooses when to switch timing sources.
+- `Settings.swift` and `Twilight.swift` embed a second stage in the settings window.
 - `Rig.swift` and `Acting.swift` pose the animals around the writing contact. The pause clock runs independently of the lyric clock.
-- `Coat.swift` shades the animals in Metal. Their eyes, ears and smiles follow the head as it turns. Scalloped markings keep the silhouettes legible at Dock size. The live app draws two small tiles. Only the local preview page uses exported animation.
+- `Coat.swift` shades the animals in Metal. Their eyes, ears and smiles follow the head as it turns. The live app draws two small tiles. Only the local preview page uses exported animation.
 - `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
 - `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
 

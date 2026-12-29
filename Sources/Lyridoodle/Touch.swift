@@ -16,29 +16,61 @@ import AppKit
     stroke.addSublayer(glint)
     layer.addSublayer(stroke)
   }
-  func draw(x: Double, y: Double, artist: Artist, time: Double, hold: Double, room: Double) {
-    let brush = artist == .brush
-    let length = min(max(0, room), brush ? 22 + hold * 19 : 14 + hold * 7)
+  /// Let a stroke remain on its own syllable, then pull the tail of
+  /// the stroke up to the tool as the word finishes. Pure time sampling
+  /// makes seeking, pausing and frame drops deterministic.
+  func draw(line: Line, cue: Cue, y: Double) {
+    let x = cue.tip
+    let time = cue.time
+    let hold = cue.lift
+    let brush = cue.artist == .brush
+    guard let word = line.words.first(where: { $0.start <= time && $0.end > time }) else {
+      stroke.isHidden = true
+      return
+    }
+    let phase = unit((time - word.start) / (word.end - word.start))
+    let run = max(0, x - word.left)
+    let length = min(run, brush ? 58 : 46) * (1 - ease((phase - 0.76) / 0.24))
     stroke.isHidden = length < 1
     guard !stroke.isHidden else { return }
     stroke.position = CGPoint(x: x, y: y)
-    let bow = (brush ? 1.5 : 0.5) * sin(time * 9)
-    let thickness = brush ? 2.8 : 1.76
     let path = CGMutablePath()
-    path.move(to: CGPoint(x: -length, y: -3.25))
-    path.addQuadCurve(
-      to: CGPoint(x: 0.55, y: 0.14), control: CGPoint(x: -length * 0.32, y: bow - 1.05))
-    path.addQuadCurve(
-      to: CGPoint(x: -length, y: -3.25),
-      control: CGPoint(x: -length * 0.28, y: bow - 1.05 - 2 * thickness))
+    let shine = CGMutablePath()
+    let lift = sin(.pi * phase)
     if brush {
-      path.addEllipse(in: CGRect(x: -1.28, y: -1.16, width: 2.8, height: 2.5))
+      let bend = 1.8 + hold * 1.6
+      path.move(to: CGPoint(x: -length, y: -1.7))
+      path.addCurve(
+        to: CGPoint(x: 0.8, y: 0.28), control1: CGPoint(x: -length * 0.62, y: -1.5 - bend),
+        control2: CGPoint(x: -length * 0.26, y: -1.9))
+      path.addCurve(
+        to: CGPoint(x: -length, y: -1.7), control1: CGPoint(x: -length * 0.25, y: -5.8 - lift),
+        control2: CGPoint(x: -length * 0.56, y: -2.7 - bend))
+      // A second, fine bristle runs just below the wet edge.
+      if length > 9 {
+        path.move(to: CGPoint(x: -length * 0.84, y: -3.9))
+        path.addQuadCurve(to: CGPoint(x: -2, y: -2.0), control: CGPoint(x: -length * 0.37, y: -7.3))
+        path.addQuadCurve(
+          to: CGPoint(x: -length * 0.84, y: -3.9), control: CGPoint(x: -length * 0.37, y: -6.2))
+      }
+      path.addEllipse(in: CGRect(x: -1.18, y: -1.26, width: 2.66, height: 2.45))
     } else {
-      path.addEllipse(in: CGRect(x: -length - 1.3, y: -3.55, width: 0.88, height: 0.83))
+      // Two thin pencil passes, with pressure falling off at the heel.
+      let bow = 0.42 * sin(time * 8)
+      path.move(to: CGPoint(x: -length, y: -2.8))
+      path.addQuadCurve(
+        to: CGPoint(x: 0.55, y: 0.14), control: CGPoint(x: -length * 0.31, y: bow - 2.6))
+      path.addQuadCurve(
+        to: CGPoint(x: -length, y: -2.8), control: CGPoint(x: -length * 0.29, y: bow - 5.1))
+      if length > 7 {
+        path.move(to: CGPoint(x: -length + 2, y: -4.35))
+        path.addLine(to: CGPoint(x: -3, y: -1.86))
+        path.addLine(to: CGPoint(x: -length + 1, y: -3.86))
+        path.addEllipse(in: CGRect(x: -length - 1.3, y: -3.45, width: 0.95, height: 0.93))
+      }
     }
     stroke.path = path
-    let shine = CGMutablePath()
-    shine.addEllipse(in: CGRect(x: -1.1, y: -0.66, width: 1.4, height: 0.8))
+    shine.addEllipse(in: CGRect(x: -1.1, y: -0.65, width: 1.45, height: 0.85))
     if hold > 0.42 {
       let r = (hold - 0.42) * 3.1
       let cx = 3.35

@@ -51,16 +51,19 @@ final class Lettering {
           string: line.text,
           attributes: [.font: font, .foregroundColor: color]))
     }
-    let edge = style.edge(for: fill)
-    ctx.setLineJoin(.round)
-    ctx.setLineWidth(2 * style.weight)
-    ctx.setStrokeColor(edge.cgColor)
-    ctx.setTextDrawingMode(.stroke)
-    ctx.setShadow(
-      offset: CGSize(width: 0, height: -1), blur: 3, color: CGColor(gray: 0, alpha: 0.85))
-    ctx.textPosition = CGPoint(x: pad, y: 11.5)
-    CTLineDraw(letters(edge), ctx)
-    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    // One shared keyline keeps the weight constant while pigment crosses each glyph.
+    if !painted {
+      let edge = style.edge(for: fill)
+      ctx.setLineJoin(.round)
+      ctx.setLineWidth(2 * style.weight)
+      ctx.setStrokeColor(edge.cgColor)
+      ctx.setTextDrawingMode(.stroke)
+      ctx.setShadow(
+        offset: CGSize(width: 0, height: -1), blur: 3, color: CGColor(gray: 0, alpha: 0.85))
+      ctx.textPosition = CGPoint(x: pad, y: 11.5)
+      CTLineDraw(letters(edge), ctx)
+      ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    }
     ctx.setTextDrawingMode(.fill)
     ctx.textPosition = CGPoint(x: pad, y: 11.5)
     CTLineDraw(letters(Style.color(fill)), ctx)

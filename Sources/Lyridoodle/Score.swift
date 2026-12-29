@@ -57,15 +57,40 @@ struct Line {
   var right: Double { x + width }
   var finish: Double { end + gap }
 
+  // An instrumental breath inside a timed line leaves the lettering on screen.
+  func breath(at t: Double) -> Double {
+    guard exact, let next = words.firstIndex(where: { t < $0.end }), next > 0 else { return 0 }
+    let after = t - words[next - 1].end
+    let before = words[next].start - t
+    return ease((after - 0.07) / 0.26) * ease((before - 0.22) / 0.35)
+  }
+
   func tip(at t: Double) -> Double {
     guard let i = words.firstIndex(where: { t < $0.end }) else { return right }
     let w = words[i]
     if i > 0 && t < w.start {
       let previous = words[i - 1]
-      return mix(previous.right, w.left, (t - previous.end) / (w.start - previous.end))
+      let crossing = min(0.28, w.start - previous.end)
+      return mix(previous.right, w.left, ease(1 - (w.start - t) / crossing))
     }
     let u = unit((t - w.start) / (w.end - w.start))
-    return mix(w.left, w.right, 0.68 * u + 0.32 * ease(u))
+    if exact { return mix(w.left, w.right, 0.68 * u + 0.32 * ease(u)) }
+    // Estimated words share a velocity at each boundary. The harmonic
+    // mean keeps the path monotone even across tiny punctuation tokens.
+    func speed(_ index: Int) -> Double {
+      guard words.indices.contains(index) else { return 0 }
+      let b = words[index]
+      return (b.right - b.left) / max(0.001, b.end - b.start)
+    }
+    let v = speed(i)
+    func join(_ other: Double) -> Double {
+      guard other * v > 0 else { return 0 }
+      return 2 * v * other / (v + other)
+    }
+    let a = join(speed(i - 1))
+    let b = join(speed(i + 1))
+    let tangent = u * (1 - u) * ((1 - u) * a - u * b)
+    return mix(w.left, w.right, ease(u)) + (w.end - w.start) * tangent
   }
 }
 
@@ -83,17 +108,28 @@ struct Score {
   let font: NSFont
   let lines: [Line]
   let duration: Double
-  let passes: Int
+  private let ranges: [Range<Int>]
+  var passes: Int { ranges.count }
+  private static func passRanges(_ lines: [Line]) -> [Range<Int>] {
+    var ranges = [Range<Int>]()
+    var begin = 0
+    for i in lines.indices where i == lines.count - 1 || lines[i].pass != lines[i + 1].pass {
+      ranges.append(begin..<(i + 1))
+      begin = i + 1
+    }
+    return ranges
+  }
   let home: Double
   static let inset = 105.0
   static let margin = 58.0
 
-  init(width: Double, phrases: [Phrase] = Phrase.demo, style: Style = Style()) {
+  init(
+    width: Double, phrases: [Phrase] = Phrase.demo, style: Style = Style(), centered: Bool = false
+  ) {
     let face = style.font
     font = face
     let room = width - Self.inset - Self.margin
     precondition(room > 0)
-    home = Self.inset
     func shape(_ s: String) -> CTLine {
       CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: face]))
     }
@@ -121,7 +157,9 @@ struct Score {
         i = j
       }
     }
-    var x = Self.inset
+    let widest = centered ? pieces.map { measure($0.0) }.max() ?? 0 : 0
+    home = centered ? max(Self.inset, floor((width - widest) / 2)) : Self.inset
+    var x = home
     var pass = 0
     var t = 0.0
     var result = [Line]()
@@ -130,8 +168,8 @@ struct Score {
       let (text, beats) = piece
       let line = shape(text)
       let w = measure(text)
-      if x > Self.inset && x + w > width - Self.margin {
-        x = Self.inset
+      if x > home && (centered || x + w > width - Self.margin) {
+        x = home
         pass += 1
       }
       let start = t
@@ -148,7 +186,8 @@ struct Score {
         t += span
       }
       let wraps =
-        i + 1 == pieces.count || x + w + gap + measure(pieces[i + 1].0) > width - Self.margin
+        centered || i + 1 == pieces.count
+        || x + w + gap + measure(pieces[i + 1].0) > width - Self.margin
       let pause = wraps ? 0.0 : 0.23
       result.append(
         Line(text: text, x: x, width: w, start: start, end: t, pass: pass, words: words, gap: pause)
@@ -158,7 +197,7 @@ struct Score {
     }
     lines = result
     duration = t
-    passes = pass + 1
+    ranges = Self.passRanges(result)
   }
 
   init(width: Double, sheet: Sheet, style: Style = Style()) {
@@ -174,7 +213,7 @@ struct Score {
       ceil(CTLineGetTypographicBounds(shape(s), nil, nil, nil))
     }
     var sections = [LyricRow]()
-    for row in sheet.rows {
+    for row in sheet.rows where !row.tokens.isEmpty {
       var tokens = [LyricToken]()
       for word in row.tokens {
         if measure(word.text) <= room {
@@ -206,7 +245,24 @@ struct Score {
           phrase = trial
           j += 1
         }
-        if j < tokens.count, let clause, clause > i + 1 { j = clause }
+        if j < tokens.count {
+          // Favor a clause, otherwise a word. A TTML syllable span
+          // inside a word is a poor place to pass the brush.
+          if let clause, clause > i + 1 {
+            j = clause
+          } else if let boundary = (i + 1...j).last(where: {
+            tokens[$0 - 1].text.last?.isWhitespace == true
+          }) {
+            j = boundary
+            if j == tokens.count - 1, j > i + 2,
+              let earlier = (i + 1..<j).last(where: {
+                tokens[$0 - 1].text.last?.isWhitespace == true
+              })
+            {
+              j = earlier
+            }
+          }
+        }
         sections.append(LyricRow(tokens: Array(tokens[i..<j]), exact: row.exact))
         i = j
       }
@@ -225,17 +281,23 @@ struct Score {
       let next = i + 1 < sections.count ? sections[i + 1].start : row.end
       var offset = 0
       var beats = [WordBeat]()
-      for token in row.tokens {
+      for (index, token) in row.tokens.enumerated() {
         let a = CTLineGetOffsetForStringIndex(line, offset, nil)
         offset += token.text.utf16.count
         let b = CTLineGetOffsetForStringIndex(line, offset, nil)
+        let until = index + 1 < row.tokens.count ? row.tokens[index + 1].start : next
         beats.append(
           WordBeat(
-            start: token.start, end: max(token.start + 0.001, token.end), left: x + min(w, a),
+            start: token.start, end: max(token.start + 0.001, min(until, token.end)),
+            left: x + min(w, a),
             right: x + min(w, b)))
       }
+      // Tighten consecutive lines when the singer leaves no time to
+      // cross the gutter. Never borrow time from a stamped syllable.
+      let gutter = row.exact ? mix(13, 32, ease((next - row.end) / 0.18)) : 32
       let linked =
-        i + 1 < sections.count && x + w + 32 + measure(sections[i + 1].text) <= width - Self.margin
+        i + 1 < sections.count
+        && x + w + gutter + measure(sections[i + 1].text) <= width - Self.margin
       let joinTime = linked && !row.exact ? min(0.16, (next - row.start) * 0.06) : 0
       let end = max(row.start, min(row.end, next - joinTime))
       if joinTime > 0 && row.end > end {
@@ -250,25 +312,35 @@ struct Score {
         Line(
           text: text, x: x, width: w, start: row.start, end: end, pass: pass, words: beats,
           gap: max(0, next - end), exact: row.exact))
-      x += w + 32
+      x += w + gutter
     }
     lines = result
-    passes = pass + 1
+    ranges = Self.passRanges(result)
     duration = result.last?.end ?? 0
   }
 
   func cue(at seconds: Double) -> Cue {
     let loop = live ? 0 : Int(seconds / duration)
     let t = live ? seconds : seconds.truncatingRemainder(dividingBy: duration)
-    let i = lines.firstIndex { $0.finish > t } ?? lines.count - 1
+    // Binary search vocal entrances. Exact TTML duets can overlap and
+    // floating-point addition of end + gap can lose a frame at the join.
+    var lo = 0
+    var hi = lines.count
+    while lo < hi {
+      let middle = (lo + hi) / 2
+      if lines[middle].start <= t { lo = middle + 1 } else { hi = middle }
+    }
+    let i = max(0, lo - 1)
     let line = lines[i]
     let next = lines[(i + 1) % lines.count]
-    let start = lines.firstIndex { $0.pass == line.pass }!
-    let last = lines.last { $0.pass == line.pass }!
+    let indices = ranges[line.pass]
+    let start = indices.lowerBound
+    let last = lines[indices.upperBound - 1]
     let wraps = i + 1 == lines.count || next.pass != line.pass
+    let crossing = max(0.001, min(0.45, line.gap))
     let tip =
       t < line.end || wraps
-      ? line.tip(at: t) : mix(line.right, next.x, ease((t - line.end) / max(0.001, line.gap)))
+      ? line.tip(at: t) : mix(line.right, next.x, ease((t - next.start + crossing) / crossing))
     let old = start == 0 ? (loop == 0 ? nil : lines.count - 1) : start - 1
     let word = line.words.first { t < $0.end }
     let lift =

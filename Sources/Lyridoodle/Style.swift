@@ -72,11 +72,43 @@ struct Style: Codable {
       Float((value >> 16) & 255) / 255, Float((value >> 8) & 255) / 255, Float(value & 255) / 255, 1
     )
   }
+  static func adaptive(_ light: Int, _ dark: Int) -> NSColor {
+    NSColor(name: nil) { appearance in
+      color(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+    }
+  }
   static func color(_ value: Int) -> NSColor {
     let v = rgb(value)
     return NSColor(srgbRed: CGFloat(v.x), green: CGFloat(v.y), blue: CGFloat(v.z), alpha: 1)
   }
   func edge(for value: Int) -> NSColor {
     Style.color(outline)
+  }
+}
+
+/// Fictional tracks for trying the automatic choices before connecting Music.
+/// These are passed only to the local style resolver.
+enum Sampler {
+  static let tracks = [
+    ("Pop", "Tin Roof Choir"),
+    ("Folk", "Paper Boats"),
+    ("Jazz", "Little Stars"),
+    ("Rock", "The Apricot Sea"),
+  ].map { Recording(title: $0.1, artist: "Lyridoodle", duration: 6, genre: $0.0) }
+
+  static func phrases(for font: NSFont) -> [Phrase] {
+    let words = [
+      Phrase("A moon inside my shoe", [0.28, 0.76, 0.61, 0.32, 0.84]),
+      Phrase("A star beneath your paw", [0.32, 0.75, 0.59, 0.31, 0.85]),
+    ]
+    if words.allSatisfy({
+      ($0.words.joined(separator: " ") as NSString).size(withAttributes: [.font: font]).width < 335
+    }) {
+      return words
+    }
+    return [
+      Phrase("A moonlit paw", [0.46, 1.2, 1.15]),
+      Phrase("A silver tail", [0.46, 1.2, 1.16]),
+    ]
   }
 }

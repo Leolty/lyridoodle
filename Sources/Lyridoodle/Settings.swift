@@ -2,91 +2,67 @@ import AppKit
 
 @MainActor final class Settings: NSObject {
   let panel = NSWindow(
-    contentRect: NSRect(x: 0, y: 0, width: 486, height: 551),
+    contentRect: NSRect(x: 0, y: 0, width: 502, height: 568),
     styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered,
     defer: false)
   let follow = NSSwitch()
   let status = NSTextField(labelWithString: "")
   private let paintName = NSTextField(labelWithString: "")
   private var buttons = [Swatch]()
-  private var proof: Lettering?
-  private let card = NSView()
-  private let pencil = CALayer(), brush = CALayer()
-  private var stroke: Touch?
-  private let painter = try? Painter(scale: 2)
-  private var style = Style.saved
+  private let card = Twilight()
+  private let faceName = NSTextField(labelWithString: "")
+  private var stage: Stage?
+  private var painter: Painter?
+  private var style: Style
   private var animation: Timer?
   private var began = 0.0
   private var recording: Recording?
+  private var sampleIndex = 0
+  private var canSample: Bool {
+    recording == nil && (style.automatic || style.family == "By genre")
+  }
   var onStyle: ((Style) -> Void)?
   var onMusic: ((Bool) -> Void)?
 
-  override init() {
+  init(style: Style = .saved) {
+    self.style = style
     super.init()
     panel.isReleasedWhenClosed = false
     panel.title = "Lyridoodle"
     panel.titlebarAppearsTransparent = true
     panel.titleVisibility = .hidden
-    panel.appearance = NSAppearance(named: .aqua)
-    panel.backgroundColor = Style.color(0xFBF9F6)
+    panel.backgroundColor = Style.adaptive(0xFCFAF7, 0x201E2A)
     panel.center()
     panel.setFrameAutosaveName("LyridoodleStudio")
     let body = panel.contentView!
     func add(_ control: NSView, _ x: Int, _ top: Int, _ w: Int, _ h: Int) {
-      control.frame = CGRect(x: x, y: 551 - top - h, width: w, height: h)
+      control.frame = CGRect(x: x, y: 568 - top - h, width: w, height: h)
       body.addSubview(control)
     }
     func label(_ text: String, _ x: Int, _ y: Int, _ width: Int) {
       let field = NSTextField(labelWithString: text)
       field.font = .systemFont(ofSize: 13, weight: .semibold)
-      field.textColor = Style.color(0x2B263D)
+      field.textColor = Style.adaptive(0x302842, 0xFFF7F0)
       add(field, x, y, width, 20)
     }
-    let heading = NSTextField(labelWithString: "Lyridoodle")
-    heading.alignment = .center
-    heading.font = Style(family: "Rounded", size: 16).font
-    heading.textColor = Style.color(0x302948)
-    add(heading, 163, 12, 160, 23)
-    add(card, 22, 46, 442, 123)
+    add(card, 0, 0, 502, 179)
     card.wantsLayer = true
-    let sky = CAGradientLayer()
-    sky.frame = card.bounds
-    sky.colors = [0xFBBE9F, 0x997ACA, 0x383566, 0x242643].map { Style.color($0).cgColor }
-    sky.locations = [0, 0.29, 0.76, 1]
-    sky.startPoint = CGPoint(x: 0.48, y: 0)
-    sky.endPoint = CGPoint(x: 0.53, y: 1)
-    card.layer?.cornerRadius = 17
-    card.layer?.masksToBounds = true
-    card.layer?.addSublayer(sky)
-    let night = CAShapeLayer()
-    let dots = CGMutablePath()
-    for i in 0..<56 {
-      let x = Double((i * 137 + 19) % 442)
-      let y = Double((i * i * 47 + 35) % 111 + 10)
-      if x > 82 && x < 360 && y < 96 { continue }
-      let radius = i % 5 == 0 ? 0.97 : 0.53
-      dots.addEllipse(in: CGRect(x: x, y: y, width: radius * 2, height: radius * 2))
-    }
-    for (x, y) in [(55.0, 72.0), (358.0, 99.0), (390.0, 57.0), (123.0, 104.0)] {
-      dots.move(to: CGPoint(x: x, y: y + 4))
-      for (dx, dy) in [(1.0, 1.0), (3, 0), (1, -1), (0, -4), (-1, -1), (-3, 0), (-1, 1)] {
-        dots.addLine(to: CGPoint(x: x + dx, y: y + dy))
+    card.replay = { [weak self] in
+      guard let self else { return }
+      if self.canSample {
+        self.sampleIndex = (self.sampleIndex + 1) % Sampler.tracks.count
+        self.refresh()
+      } else {
+        self.replay()
       }
-      dots.closeSubpath()
     }
-    night.fillColor = Style.color(0xFFEDCF).cgColor
-    night.path = dots
-    sky.addSublayer(night)
-    let shelf = CALayer()
-    shelf.frame = CGRect(x: 0, y: 0, width: 442, height: 15)
-    shelf.backgroundColor = Style.color(0x252445).withAlphaComponent(0.68).cgColor
-    sky.addSublayer(shelf)
-    for layer in [pencil, brush] {
-      layer.contentsScale = 2
-      layer.bounds.size = CGSize(width: Painter.width, height: Painter.height)
-      layer.anchorPoint = CGPoint(x: 0.5, y: Painter.baseline / Double(Painter.height))
-      layer.zPosition = 1
-      card.layer?.addSublayer(layer)
+    panel.isMovableByWindowBackground = true
+    let secondary = Style.adaptive(0x706880, 0xBEB7CE)
+    let accent = Style.adaptive(0x6148BA, 0xCAB8FF)
+    func rule(_ top: Int) {
+      let rule = NSBox()
+      rule.boxType = .separator
+      add(rule, 25, top, 452, 1)
     }
     func choices(
       _ titles: [String], _ kind: Swatch.Kind, _ x: Int, _ y: Int, _ span: Int, _ w: Int, _ h: Int
@@ -105,39 +81,42 @@ import AppKit
         add(button, x + i * span, y, w, h)
       }
     }
-    label("Lettering", 24, 187, 100)
-    let reset = NSButton(title: "Reset look", target: self, action: #selector(reset))
-    reset.isBordered = false
-    reset.font = .systemFont(ofSize: 12, weight: .medium)
-    reset.contentTintColor = Style.color(0x5642A8)
-    add(reset, 389, 181, 78, 26)
-    choices(Style.fonts, .face, 22, 211, 75, 67, 63)
-    buttons.first?.toolTip = "Match the lettering to the song’s genre. Unlisted genres use Rounded."
-    label("Size", 24, 296, 93)
-    choices(["Small", "Medium", "Large"], .size, 130, 286, 113, 108, 34)
-    label("Paint", 24, 344, 88)
-    paintName.font = .systemFont(ofSize: 11)
-    paintName.textColor = Style.color(0x605972)
-    add(paintName, 24, 362, 103, 17)
-    choices(["Per song"] + Style.colors.map { $0.0 }, .paint, 128, 337, 49, 43, 43)
-    let rule = NSBox()
-    rule.boxType = .separator
-    add(rule, 24, 398, 438, 1)
-    label("Follow Apple Music", 24, 421, 233)
-    add(follow, 420, 414, 43, 26)
+    label("Follow Apple Music", 26, 199, 247)
+    status.textColor = secondary
+    status.font = .systemFont(ofSize: 12)
+    add(status, 26, 220, 395, 21)
+    add(follow, 435, 204, 43, 26)
     follow.setAccessibilityLabel("Follow Apple Music")
     follow.target = self
     follow.action = #selector(music)
-    status.textColor = Style.color(0x655C78)
-    status.font = .systemFont(ofSize: 12)
-    add(status, 24, 444, 438, 22)
     let privacy = NSTextField(
       wrappingLabelWithString:
-        "Only the song title and artist go to LRCLIB. Lyridoodle matches the AMLL catalog on this Mac and fetches lyric files from GitHub. Genre, duration and playback position stay on your Mac."
+        "Only the title and artist go to LRCLIB. Lyridoodle searches AMLL on this Mac and fetches matching files from GitHub. Genre, duration and playback position stay on your Mac."
     )
-    privacy.font = .systemFont(ofSize: 12)
-    privacy.textColor = Style.color(0x655E71)
-    add(privacy, 24, 476, 438, 63)
+    privacy.font = .systemFont(ofSize: 11.5)
+    privacy.textColor = secondary
+    add(privacy, 26, 242, 450, 48)
+    rule(296)
+    label("Lettering", 26, 316, 85)
+    faceName.font = .systemFont(ofSize: 12)
+    faceName.textColor = secondary
+    add(faceName, 97, 317, 280, 20)
+    let reset = NSButton(title: "Reset look", target: self, action: #selector(reset))
+    reset.isBordered = false
+    reset.font = .systemFont(ofSize: 12, weight: .medium)
+    reset.contentTintColor = accent
+    add(reset, 405, 310, 76, 26)
+    choices(Style.fonts, .face, 24, 342, 77, 69, 66)
+    buttons.first?.toolTip = "Match the typeface to the genre in Music. Unknown genres use Rounded."
+    label("Size", 26, 432, 75)
+    choices(["Small", "Medium", "Large"], .size, 131, 423, 117, 112, 35)
+    rule(475)
+    label("Paint", 26, 495, 70)
+    paintName.font = .systemFont(ofSize: 11.5)
+    paintName.textColor = secondary
+    add(paintName, 26, 514, 105, 21)
+    choices(["Per song"] + Style.colors.map { $0.0 }, .paint, 131, 492, 50, 45, 44)
+    buttons[9].toolTip = "A repeatable color for every song"
     refresh()
   }
 
@@ -168,50 +147,61 @@ import AppKit
         if button.selected { paintName.stringValue = button.title }
       }
     }
-    let sample = style.forSong(recording)
-    let text = "A moon inside my shoe"
-    let attrs: [NSAttributedString.Key: Any] = [.font: sample.font]
-    let width = ceil((text as NSString).size(withAttributes: attrs).width)
-    let row = Line(
-      text: text, x: (442 - width) / 2, width: width, start: 0, end: 1, pass: 0, words: [], gap: 0)
-    painter?.paint = Style.rgb(sample.ink)
+    let current = recording ?? Sampler.tracks[sampleIndex]
+    let sample = style.forSong(current)
+    card.toolTip = canSample ? "Try another sample song" : "Replay a handoff"
+    card.setAccessibilityLabel(card.toolTip)
+    let genre = recording == nil ? current.genre : "By genre"
+    faceName.stringValue =
+      style.family == "By genre"
+      ? genre + " · " + sample.family : sample.font.displayName ?? sample.family
+    if style.automatic, let choice = Style.colors.first(where: { $0.1 == sample.ink }) {
+      paintName.stringValue = "Per song · " + choice.0
+    }
+    guard let screen = panel.screen ?? NSScreen.main else { return }
+    let scale = Int(screen.backingScaleFactor)
+    if painter?.scale != scale { painter = try? Painter(scale: scale) }
+    let dock = Dock(
+      screen: screen, rect: CGRect(x: 0, y: 0, width: 502, height: 48), window: 0, magnification: 0,
+      tile: 42)
+    guard
+      let next = try? Stage(
+        dock, style: sample, phrases: Sampler.phrases(for: sample.font), renderer: painter,
+        centered: true)
+    else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    proof?.root.removeFromSuperlayer()
-    stroke?.stroke.removeFromSuperlayer()
-    let label = Lettering(row, font: sample.font, scale: 2, style: sample, artist: .pencil)
-    proof = label
-    card.layer?.addSublayer(label.root)
-    label.root.position.y = 42
-    stroke = Touch(in: card.layer!, ink: sample.ink)
+    stage?.root.removeFromSuperlayer()
+    stage = next
+    next.root.frame.origin.y = 15 - Painter.baseline
+    card.layer?.addSublayer(next.root)
     CATransaction.commit()
+    replay()
+  }
+
+  private func replay() {
     animation?.invalidate()
     began = CACurrentMediaTime()
     animate()
     if panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-      animation = Timer.scheduledTimer(
+      let timer = Timer(
         timeInterval: 1 / 30, target: self, selector: #selector(animate), userInfo: nil,
         repeats: true)
+      RunLoop.main.add(timer, forMode: .common)
+      animation = timer
     }
   }
+
   @objc private func animate() {
-    guard let proof else { return }
+    guard let stage else {
+      animation?.invalidate()
+      return
+    }
     let t = CACurrentMediaTime() - began
-    let u = ease((t - 0.22) / 1.95)
-    let edge = proof.line.x + proof.line.width * (0.49 + 0.43 * u)
-    let dog = Pose(artist: .pencil, center: edge - 39, clock: t, travel: edge, stride: sin(.pi * u))
-    let fox = Pose(
-      artist: .brush, center: min(400, proof.line.right + 35), clock: t, travel: 0, writing: 0,
-      stride: 0)
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    proof.show(fill: edge, opacity: 1)
-    pencil.position = CGPoint(x: dog.center, y: 15)
-    brush.position = CGPoint(x: fox.center, y: 15)
-    stroke?.draw(x: edge, y: 55, artist: .pencil, time: t, hold: 0, room: 30)
-    painter?.render([(dog, pencil), (fox, brush)])
-    CATransaction.commit()
-    if t > 2.66 || !panel.isVisible { animation?.invalidate() }
+    let finish = stage.score.duration
+    let position = 1.36 + max(0, t - 0.36)
+    stage.draw(min(position, finish + 1.36), pointer: CGPoint(x: -500, y: 500))
+    if position >= finish + 1.36 || !panel.isVisible { animation?.invalidate() }
   }
 
   @objc private func change(_ button: Swatch) {
@@ -231,6 +221,7 @@ import AppKit
   }
   @objc private func music() { onMusic?(follow.state == .on) }
   @objc private func reset() {
+    sampleIndex = 0
     style = Style()
     apply()
   }

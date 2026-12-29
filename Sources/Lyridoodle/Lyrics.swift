@@ -13,16 +13,32 @@ struct Recording: Sendable, Equatable {
     .components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
   }
   static func base(_ name: String) -> String {
-    // Keep version words like "live", "remix", "acoustic" and "edit".
-    name.replacingOccurrences(
-      of: #"(?i)\s*[(\[]?(?:feat\.|featuring|ft\.)\s+[^)\]]+[)\]]?"#, with: "",
+    // A retail reissue can share the original timing. Preserve performance
+    // identifiers (live, cover, edit, remix) even after a featured credit.
+    guard
+      name.contains("(") || name.contains("[") || name.contains("-") || name.contains("–")
+        || name.localizedCaseInsensitiveContains(" f")
+    else {
+      return name.trimmingCharacters(in: .whitespaces)
+    }
+    return name.replacingOccurrences(
+      of: #"(?i)\s*[(\[]?\b(?:feat\.?|featuring|ft\.?)\s+[^)\]]+?[)\]](?=\s|$)"#, with: "",
       options: .regularExpression
+    )
+    .replacingOccurrences(
+      of: #"(?i)\s+\b(?:feat\.?|featuring|ft\.?)\s+.+?(?=\s+[-–]\s+|$)"#, with: "",
+      options: .regularExpression
+    )
+    .replacingOccurrences(
+      of:
+        #"(?i)\s*(?:[-–]\s*|[(\[])(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?[)\]]?\s*$"#,
+      with: "", options: .regularExpression
     )
     .trimmingCharacters(in: .whitespaces)
   }
   static func credits(_ artist: String) -> [String] {
-    let clean = base(artist).replacingOccurrences(of: " & ", with: ", ").replacingOccurrences(
-      of: "、", with: ", ")
+    let clean = base(artist).replacingOccurrences(
+      of: #"(?i)\s+(?:&|×|x|with|vs\.?)\s+|[、，]|,\s+"#, with: ", ", options: .regularExpression)
     return clean.components(separatedBy: ", ").map {
       $0.trimmingCharacters(in: .whitespacesAndNewlines)
     }.filter { !$0.isEmpty }
@@ -33,8 +49,12 @@ struct Recording: Sendable, Equatable {
     var queries = [Recording(title: name, artist: performer, duration: duration)]
     let main = Self.credits(performer).first ?? performer
     let plain = Self.base(name).replacingOccurrences(of: "’", with: "'")
-    let simple = Recording(title: plain, artist: main, duration: duration)
-    if simple != queries.first && !plain.isEmpty && !main.isEmpty { queries.append(simple) }
+    func add(_ title: String, _ artist: String) {
+      let q = Recording(title: title, artist: artist, duration: duration)
+      if !title.isEmpty && !artist.isEmpty && !queries.contains(q) { queries.append(q) }
+    }
+    if performer != main { add(plain, performer) }
+    add(plain, main)
     return queries
   }
   func matches(_ name: String, _ performer: String) -> Bool {
@@ -47,7 +67,9 @@ struct Recording: Sendable, Equatable {
     if a == b { return true }
     let ours = Self.credits(artist).map(Self.normalized)
     let theirs = Self.credits(performer).map(Self.normalized)
-    return ours.first == theirs.first && !ours.isEmpty
+    guard let first = ours.first, !first.isEmpty else { return false }
+    if ours.count > 1 && theirs.count > 1 { return Set(ours) == Set(theirs) }
+    return first == theirs.first
   }
   var paletteIndex: Int {
     (title + artist).utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 } % Style.colors.count
@@ -70,6 +92,18 @@ struct Sheet: Sendable {
   let rows: [LyricRow]
   let source: String
   var detailed: Bool { rows.contains(where: { $0.exact }) }
+  var timingDescription: String {
+    if !detailed { return "Estimated timing" }
+    return rows.allSatisfy(\.exact) ? "Word timing" : "Word and line timing"
+  }
+  func improves(_ current: Sheet) -> Bool {
+    guard let first = rows.first, let last = rows.last,
+      let original = current.rows.first, let final = current.rows.last,
+      abs(first.start - original.start) < 4, abs(last.start - final.start) < 8
+    else { return false }
+    return rows.filter(\.exact).count > current.rows.filter(\.exact).count
+      && rows.count * 2 >= current.rows.count
+  }
 }
 
 enum Timings {
@@ -83,6 +117,7 @@ enum Timings {
     for part in parts {
       guard let v = Double(part), v >= 0, v.isFinite else { return nil }
       seconds = 60 * seconds + v
+      guard seconds.isFinite else { return nil }
     }
     return seconds / (ms ? 1000 : 1)
   }
@@ -119,7 +154,7 @@ enum Timings {
     for raw in data.split(whereSeparator: \.isNewline) {
       let line = String(raw).trimmingCharacters(in: .whitespaces)
       if line.lowercased().hasPrefix("[offset:") {
-        offset = (Double(line.dropFirst(8).dropLast()) ?? 0) / 1000
+        if let ms = Double(line.dropFirst(8).dropLast()), ms.isFinite { offset = ms / 1000 }
       }
       let matches = tags.matches(in: line, range: NSRange(location: 0, length: line.utf16.count))
       guard let last = matches.last else { continue }
@@ -140,7 +175,19 @@ enum Timings {
       let text = line.1 as NSString
       let marks = word.matches(in: line.1, range: NSRange(location: 0, length: text.length))
       var tokens = [LyricToken]()
-      let limit = min(next, start + max(2.4, min(10, Double(line.1.count) * 0.165)))
+      let plain = word.stringByReplacingMatches(
+        in: line.1, range: NSRange(location: 0, length: text.length), withTemplate: "")
+      // Include the first word when an enhanced LRC uses the line timestamp
+      // in place of its first inline mark.
+      if let first = marks.first, first.range.location > 0,
+        let firstTime = stamp(text.substring(with: first.range(at: 1))), firstTime - offset > start
+      {
+        let pre = text.substring(to: first.range.location)
+        if !pre.trimmingCharacters(in: .whitespaces).isEmpty {
+          tokens.append(LyricToken(text: pre, start: start, end: min(next, firstTime - offset)))
+        }
+      }
+      let limit = min(next, start + max(2.4, min(10, Double(plain.count) * 0.165)))
       for (j, mark) in marks.enumerated() {
         let end = j + 1 < marks.count ? marks[j + 1].range.location : text.length
         let str = text.substring(
@@ -154,9 +201,10 @@ enum Timings {
           tokens.append(LyricToken(text: str, start: max(0, t - offset), end: min(next, stop)))
         }
       }
-      let plain = word.stringByReplacingMatches(
-        in: line.1, range: NSRange(location: 0, length: text.length), withTemplate: "")
-      let exact = !tokens.isEmpty && tokens.map(\.text).joined() == plain
+      let exact =
+        !plain.trimmingCharacters(in: .whitespaces).isEmpty && !tokens.isEmpty
+        && tokens.map(\.text).joined() == plain
+        && zip(tokens, tokens.dropFirst()).allSatisfy { $0.start < $1.start }
       if !exact { tokens = estimate(plain, from: start, to: limit) }
       if !tokens.isEmpty { rows.append(LyricRow(tokens: tokens, exact: exact)) }
     }
@@ -172,6 +220,7 @@ final class TTML: NSObject, XMLParserDelegate {
   private var paragraph: (Double, Double)?
   private var run: (Double, Double)?
   private var skipped = 0
+  private var containedSpans = 0
   private var text = "", fragment = ""
   static func read(_ data: Data, duration: Double) -> [LyricRow] {
     let parser = XMLParser(data: data)
@@ -189,20 +238,27 @@ final class TTML: NSObject, XMLParserDelegate {
     _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
     qualifiedName: String?, attributes a: [String: String]
   ) {
+    let name = elementName.split(separator: ":").last
     let role = a["ttm:role"] ?? a["role"] ?? ""
     if skipped > 0 || ["x-bg", "x-translation", "x-roman", "x-romanization"].contains(role) {
       skipped += 1
       return
     }
-    guard let t = Timings.stamp(a["begin"]), let end = Timings.stamp(a["end"]), end > t else {
+    if name == "span", run != nil {
+      containedSpans += 1
       return
     }
-    if elementName == "p" {
+    guard let t = Timings.stamp(a["begin"]),
+      let end = Timings.stamp(a["end"]) ?? Timings.stamp(a["dur"]).map({ t + $0 }), end > t
+    else {
+      return
+    }
+    if name == "p" {
       paragraph = (t, end)
       text = ""
       tokens = []
       run = nil
-    } else if elementName == "span", paragraph != nil {
+    } else if name == "span", paragraph != nil {
       run = (t, end)
       fragment = ""
     }
@@ -224,16 +280,27 @@ final class TTML: NSObject, XMLParserDelegate {
       skipped -= 1
       return
     }
-    if elementName == "span", let (start, end) = run {
-      if !fragment.isEmpty { tokens.append(LyricToken(text: fragment, start: start, end: end)) }
+    let name = elementName.split(separator: ":").last
+    if name == "span", containedSpans > 0 {
+      containedSpans -= 1
+      return
+    }
+    if name == "span", let (start, end) = run {
+      let value = fragment.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      let trimmed =
+        (tokens.isEmpty || tokens.last?.text.last == " ") && value.hasPrefix(" ")
+        ? String(value.dropFirst()) : value
+      if !trimmed.isEmpty { tokens.append(LyricToken(text: trimmed, start: start, end: end)) }
       run = nil
-    } else if elementName == "p", let (start, end) = paragraph {
+    } else if name == "p", let (start, end) = paragraph {
       defer { paragraph = nil }
       let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
       guard !clean.isEmpty, clean.count < 1200 else { return }
       let exact =
         !tokens.isEmpty
-        && Recording.normalized(tokens.map(\.text).joined()) == Recording.normalized(clean)
+        && tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces) == clean
+        && tokens.first!.start >= start - 0.12 && tokens.last!.end <= end + 0.12
         && zip(tokens, tokens.dropFirst()).allSatisfy { $0.start < $1.start }
       if !exact { tokens = Timings.estimate(clean, from: start, to: end) }
       if !tokens.isEmpty { rows.append(LyricRow(tokens: tokens, exact: exact)) }

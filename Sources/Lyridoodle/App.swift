@@ -6,7 +6,12 @@ import ScreenCaptureKit
 final class App: NSObject, NSApplicationDelegate {
   private var stage: Stage?
   private var timer: Timer?
-  private var start = 0.0
+  private var clock = Playback()
+  private var pending: (sheet: Sheet, at: Double)?
+  private var lookupBegan: Double?
+  private var fps = 0.0
+  private var lastPointer: CGPoint?
+  private var paintEngine: Painter?
   private var hidden = false
   private var item: NSStatusItem!
   private var toggle: NSMenuItem!
@@ -67,11 +72,11 @@ final class App: NSObject, NSApplicationDelegate {
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(reload),
       name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
-    start = CACurrentMediaTime()
+    clock.reset(at: CACurrentMediaTime())
     following = UserDefaults.standard.bool(forKey: "FollowMusic") && directory == nil
     music.update = { [weak self] state in self?.receive(state) }
     if following { music.setEnabled(!hidden) }
-    configure()
+    if stage == nil { configure() }
     if let directory, #available(macOS 14.4, *) {
       let prefs = makeSettings()
       prefs.status.stringValue = message
@@ -103,10 +108,12 @@ final class App: NSObject, NSApplicationDelegate {
       self.hidden = false
       self.directory = nil
       UserDefaults.standard.set(value, forKey: "FollowMusic")
-      self.start = CACurrentMediaTime()
+      self.clock.reset(at: CACurrentMediaTime())
       self.message = value ? "Waiting for Music" : "Dock rehearsal"
+      // The initial Music sample may install a stage synchronously.
+      let previous = self.stage
       self.music.setEnabled(value)
-      self.configure()
+      if self.stage === previous { self.configure() }
     }
     settings = prefs
     return prefs
@@ -118,6 +125,9 @@ final class App: NSObject, NSApplicationDelegate {
     reading?.cancel()
     song = nil
     sheet = nil
+    pending = nil
+    lookupBegan = nil
+    lastPointer = nil
     pauseBegan = nil
     paused = nil
     stopped = nil
@@ -135,8 +145,13 @@ final class App: NSObject, NSApplicationDelegate {
       guard song != nil && stopped == nil else { return }
       reading?.cancel()
       stopped = now
-      paused = paused ?? max(0, now - start)
-      if sheet == nil { cancelTrack() } else { schedule(24) }
+      paused = paused ?? clock.position(at: now)
+      if sheet == nil {
+        cancelTrack()
+        configure()
+      } else {
+        schedule(24)
+      }
     case .track(let track, let position, let playing):
       // Do not start an internet lookup for a previously paused track.
       if !playing && (song == nil || (song != track && stopped == nil)) {
@@ -152,12 +167,17 @@ final class App: NSObject, NSApplicationDelegate {
       let wasPaused = paused != nil
       let moved = abs((paused ?? position) - position) > 0.05
       if changed { cancelTrack() }
-      if changed || wasPaused || abs((now - start) - position) > 0.17 { start = now - position }
+      let jumped = clock.sample(position, at: now, reset: changed || (wasPaused && playing))
+      if jumped || moved { nextCheck = position + 2 }
+      if playing, let pauseBegan, let lookupBegan {
+        self.lookupBegan = lookupBegan + now - pauseBegan
+      }
       paused = playing ? nil : position
       pauseBegan = playing ? nil : (pauseBegan ?? now)
       if changed {
         song = track
         message = "Looking for timed lyrics…"
+        lookupBegan = now
         configure()
         reading = Task { [weak self] in
           do {
@@ -168,11 +188,15 @@ final class App: NSObject, NSApplicationDelegate {
             if let match {
               self.accept(match, for: track)
             } else {
+              self.lookupBegan = nil
               self.message = "No timed lyrics for this recording"
+              self.configure()
             }
           } catch {
             guard !Task.isCancelled, let self, self.song == track else { return }
+            self.lookupBegan = nil
             self.message = "Lyrics unavailable · retrying"
+            self.configure()
             try? await Task.sleep(for: .seconds(25))
             if !Task.isCancelled && self.song == track && self.sheet == nil {
               self.song = nil
@@ -180,7 +204,13 @@ final class App: NSObject, NSApplicationDelegate {
             }
           }
         }
+      } else if let pending, moved || (playing && jumped && !wasPaused) {
+        install(pending.sheet)
       } else if let stage {
+        if lookupBegan != nil {
+          if !playing { timer?.invalidate() } else if wasPaused { schedule(20) }
+          return
+        }
         if !playing {
           if !wasPaused { schedule(24) }
           if moved {
@@ -197,11 +227,26 @@ final class App: NSObject, NSApplicationDelegate {
     guard !Task.isCancelled, following, song == track, stopped == nil,
       sheet?.source != result.source
     else { return }
+    if let sheet {
+      let t = paused ?? clock.position(at: CACurrentMediaTime())
+      let pickup = result.pickup(after: t, replacing: sheet)
+      if pickup > t || paused != nil {
+        pending = (result, pickup)
+        return
+      }
+    }
+    install(result)
+  }
+  private func install(_ result: Sheet) {
+    pending = nil
+    lookupBegan = nil
     sheet = result
-    message = result.source + (result.detailed ? " · Word timing" : " · Estimated timing")
+    message = result.source + " · " + result.timingDescription
     configure()
   }
   private func schedule(_ fps: Double) {
+    if timer?.isValid == true && self.fps == fps { return }
+    self.fps = fps
     timer?.invalidate()
     let tick = Timer(
       timeInterval: 1 / fps, target: self, selector: #selector(frame), userInfo: nil, repeats: true)
@@ -217,7 +262,7 @@ final class App: NSObject, NSApplicationDelegate {
       if hidden { cancelTrack() }
       music.setEnabled(!hidden)
     } else if !hidden {
-      start = CACurrentMediaTime()
+      clock.reset(at: CACurrentMediaTime())
     }
     configure()
   }
@@ -231,21 +276,34 @@ final class App: NSObject, NSApplicationDelegate {
     toggle.title =
       following
       ? (hidden ? "Show lyrics" : "Hide lyrics") : (hidden ? "Show rehearsal" : "Hide rehearsal")
-    if hidden || (following && sheet == nil) { return }
+    if hidden || (following && sheet == nil && lookupBegan == nil) { return }
     guard let dock = Dock.measure(), dock.rect.width >= 400 else {
       timer = Timer.scheduledTimer(
         timeInterval: 2, target: self, selector: #selector(reload), userInfo: nil, repeats: false)
       return
     }
     do {
-      let show = try Stage(dock, sheet: sheet, style: style.forSong(song))
+      let scale = Int(dock.screen.backingScaleFactor)
+      if paintEngine?.scale != scale { paintEngine = try Painter(scale: scale) }
+      let show = try Stage(dock, sheet: sheet, style: style.forSong(song), renderer: paintEngine)
       stage = show
       NSLog(
         "Dock %@ · zoom %.1f · window %d", NSStringFromRect(dock.rect), dock.magnification,
         dock.window)
-      let position = paused ?? max(0, CACurrentMediaTime() - start)
+      let position = paused ?? clock.position(at: CACurrentMediaTime())
       nextCheck = position + 2
-      show.draw(position, pointer: NSEvent.mouseLocation)
+      if let lookupBegan {
+        show.listen(
+          age: (pauseBegan ?? CACurrentMediaTime()) - lookupBegan, pointer: NSEvent.mouseLocation)
+        show.panel.orderFrontRegardless()
+        if paused == nil { schedule(20) }
+        return
+      }
+      let now = CACurrentMediaTime()
+      let pose =
+        stopped.map { Interlude.stopped(now - $0) }
+        ?? pauseBegan.map { Interlude.paused(now - $0) } ?? .playing
+      show.draw(position, pointer: NSEvent.mouseLocation, state: pose)
       show.panel.orderFrontRegardless()
       schedule(paused == nil ? 48 : 24)
     } catch {
@@ -258,7 +316,7 @@ final class App: NSObject, NSApplicationDelegate {
   @objc private func frame() {
     guard let stage else { return }
     let now = CACurrentMediaTime()
-    let t = paused ?? max(0, now - start)
+    let t = paused ?? clock.position(at: now)
     if let stopped {
       let elapsed = now - stopped
       if elapsed > Interlude.exitTime || (elapsed > 4 && stage.departed) {
@@ -270,10 +328,26 @@ final class App: NSObject, NSApplicationDelegate {
       return
     }
     let pointer = NSEvent.mouseLocation
+    if let lookupBegan {
+      stage.listen(age: now - lookupBegan, pointer: pointer)
+      if now - lookupBegan > 7.8 {
+        stage.panel.orderOut(nil)
+        timer?.invalidate()
+      }
+      return
+    }
     if let pauseBegan {
       let age = now - pauseBegan
+      let settled = age >= Interlude.settleTime
+      // No GPU work once settled. Keep checking for pointer visits.
+      if settled && fps == 5 && lastPointer == pointer { return }
+      lastPointer = pointer
       stage.draw(t, pointer: pointer, state: .paused(age))
-      if age >= Interlude.settleTime { timer?.invalidate() }
+      if settled { schedule(stage.pointerSettled ? 5 : 24) }
+      return
+    }
+    if let pending, t >= pending.at {
+      install(pending.sheet)
       return
     }
     if inspectActing, directory != nil, !following, t >= 22 {
@@ -285,6 +359,7 @@ final class App: NSObject, NSApplicationDelegate {
       }
     } else {
       stage.draw(t, pointer: pointer)
+      schedule(stage.resting ? 15 : 48)
     }
     if t >= nextCheck {
       nextCheck = t + 2

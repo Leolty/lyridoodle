@@ -31,10 +31,20 @@ article{max-width:780px;margin:55px auto 65px;display:grid;grid-template-columns
 h2{font-size:26px;line-height:1.2;margin:0 0 9px;font-weight:800;letter-spacing:-.03em}
 p{margin:0}
 article p{color:#5a4960}
+.sample{grid-column:1/-1;text-align:center;padding:27px 0 0;border-top:1px solid #30233728;margin-top:11px}
+.sample p{font-size:16px;max-width:475px;margin:auto}
+.choices{display:flex;justify-content:center;gap:6px;margin:18px 0}
+.choices button{background:transparent;color:#4e3c67;border:1px solid #ded1e7;padding:8px min(4vw,21px);font-size:14px;box-shadow:none}
+.choices button:hover{background:#ede4f5}
+.choices button[aria-pressed=true]{color:white;background:#513979;border-color:#513979}
+figure{margin:0 auto;max-width:560px;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 14% 180%,#ffdab0,transparent 65%),linear-gradient(167deg,#292450,#574488 45%,#d2859d);position:relative}
+figure:before{content:"";position:absolute;width:3px;height:3px;top:16%;left:13%;border-radius:50%;background:#ffecce;box-shadow:74px -9px #ffffff70,132px -3px #ffffff70,170px 0 #ffffff60,210px -10px #ffecd8a0,267px 6px #ffffff70,369px 1px #ffffff70,412px 19px #ffeed8,456px -2px #ffffff70}
+figure img{display:block;width:100%;height:auto;position:relative}
+figcaption{position:relative;margin-top:-1.79%;border-top:1px solid #ffeab6a8;background:#2d2444;color:#fff6ed;font-size:13px;line-height:34px;font-weight:550}
 footer{border-top:1px solid #30233728;padding-top:23px;margin-top:10px;grid-column:1/-1;font-size:14px;color:#604f66}
 summary{font-weight:650;cursor:pointer}
 details p{margin-top:8px}
-@media(max-width:620px){header{padding:16px 10px 33px}article{grid-template-columns:1fr;margin-top:33px;gap:30px}nav{margin-bottom:43px}header p{max-width:300px;margin:25px auto 20px}#dock{margin-bottom:28px}h1{font-size:15vw}}
+@media(max-width:620px){#sky .glow{width:6px;height:8px;opacity:.5!important}header{padding:16px 10px 33px}article{grid-template-columns:1fr;margin-top:33px;gap:30px}nav{margin-bottom:43px}header p{max-width:300px;margin:25px auto 20px}#dock{margin-bottom:28px}h1{font-size:15vw}}
 </style>
 <header>
   <div id="sky" aria-hidden="true"></div>
@@ -52,6 +62,17 @@ details p{margin-top:8px}
   <p>Play a song in Apple Music. A very long pencil with very short legs trots along under each word. On long notes, he stretches to sing along.</p></section>
   <section><h2>Watch the tail</h2>
   <p>When the Dock runs out, the fox starts again on the left. Her tail paints the new line while a little pink eraser tidies up the old one.</p></section>
+  <section class="sample">
+    <h2>One song, one color</h2>
+    <p>Each song gets its own paint. Let the lettering follow the genre, or keep a favorite. Try four songs we made up.</p>
+    <div class="choices" role="group" aria-label="Sample genre">
+      <button type="button" aria-pressed="true" data-look="Rounded · Lagoon">Pop</button>
+      <button type="button" aria-pressed="false" data-look="Journal · Honey">Folk</button>
+      <button type="button" aria-pressed="false" data-look="Novel · Iris">Jazz</button>
+      <button type="button" aria-pressed="false" data-look="Poster · Peony">Rock</button>
+    </div>
+    <figure><img src="pop.png" width="1004" height="188" alt="A moon inside my shoe" loading="lazy"><figcaption aria-live="polite">Rounded · Lagoon</figcaption></figure>
+  </section>
   <footer>
     <details><summary>Setup, timing and privacy</summary>
     <p>Lyridoodle uses macOS 14 or later and a visible Dock along the bottom of your screen. Open Settings from the pencil in the menu bar and turn on Follow Apple Music. The silent rehearsal above uses original words.</p>
@@ -60,6 +81,16 @@ details p{margin-top:8px}
   </footer>
 </article>
 <script>
+const choices=document.querySelectorAll('.choices button')
+const example=document.querySelector('figure img')
+for(const [i,choice] of choices.entries()){
+ choice.onclick=()=>{
+  for(const item of choices)item.setAttribute('aria-pressed',String(choice===item))
+  example.src=choice.textContent.toLowerCase()+'.png'
+  example.alt=i%2?'A star beneath your paw':'A moon inside my shoe'
+  document.querySelector('figcaption').textContent=choice.dataset.look
+ }
+}
 const sky=document.querySelector('#sky')
 for(let i=0;i<124;i++){
  const star=document.createElement('i')

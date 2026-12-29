@@ -78,3 +78,74 @@ extension Pose {
     }
   }
 }
+
+extension Pose {
+  /// Give a slow network lookup a little life. The dog searches the edge
+  /// of the Dock once, then goes home if there is still nothing to sing.
+  static func listening(_ age: Double) -> Pose {
+    let t = max(0, age - 0.85)
+    let arrive = ease(t / 0.87)
+    let leave = ease((t - 5.78) / 1.08)
+    let turn = ease((t - 5.32) / 0.48)
+    let sniff = sin(.pi * unit((t - 0.92) / 1.18))
+    let ear = sin(.pi * unit((t - 2.20) / 1.02))
+    let center = mix(-51, 69, arrive) - 122 * leave
+    var dog = Pose(
+      artist: .pencil, center: center, clock: t, travel: turn > 0.5 ? 138 - center : center,
+      writing: 0, turn: turn, stride: sin(.pi * (arrive + leave)) * sin(.pi * (arrive + leave)),
+      opacity: ease(t / 0.28) * (1 - ease((t - 6.42) / 0.43)))
+    dog.glance = sniff
+    dog.attention = ear + 0.5 * sniff
+    dog.paw = ear
+    dog.squint = sin(.pi * unit((t - 4.32) / 0.48))
+    return dog
+  }
+
+  /// The quiet partner steals a look, then settles. Time this to a gap
+  /// between phrases so a rapid pair of lines always takes precedence.
+  mutating func idle(at elapsed: Double, remaining: Double) {
+    let beat = elapsed.truncatingRemainder(dividingBy: 12)
+    let wake = ease((remaining - 1.35) / 0.78)
+    let stretch = wake * sin(.pi * unit((beat - 4.8) / 1.8))
+    let drowse = wake * ease((beat - 7.6) / 1.6) * (1 - ease((beat - 10.7) / 1.15))
+    glance = stretch
+    attention = stretch * 0.45
+    paw = stretch * 0.34
+    still = drowse * 0.8
+    squint = drowse
+  }
+}
+
+extension Cue {
+  var progress: Double { unit(passAge / max(0.001, passEnd - passStart)) }
+  func quickReturn(in score: Score) -> Bool {
+    guard let oldIndex else { return false }
+    let span = passEnd - passStart
+    return span < 1.4 || score.lines[oldIndex].right - score.home > 550 * span
+  }
+}
+
+extension Pose {
+  /// A quick pickup can leave less time than a turn and a walk back.
+  /// Let the returning artist disappear behind the writer and emerge at
+  /// the starting mark. The writer's clock and contact never accelerate.
+  static func relay(_ cue: Cue, score: Score, clock: Double) -> Pose {
+    var buddy = partner(cue, score: score, clock: clock)
+    if cue.quickReturn(in: score) {
+      let fraction = cue.progress
+      let progress = ease((fraction - 0.32) / 0.28)
+      let fade = 1 - ease((fraction - 0.05) / 0.27)
+      let arrive = ease((fraction - 0.60) / 0.29)
+      let mark = score.home + (buddy.artist == .pencil ? -39.0 : 19.0)
+      buddy.center = mix(buddy.center, mark - 13 * (1 - arrive), progress)
+      buddy.opacity = buddy.opacity * fade + arrive
+      buddy.turn *= 1 - progress
+      buddy.erase *= fade
+      buddy.writing = mix(buddy.writing, 1, progress)
+      buddy.travel = mix(buddy.travel, score.home - 13 * (1 - arrive), progress)
+      buddy.stride = mix(buddy.stride, sin(.pi * arrive), progress)
+      buddy.size = mix(buddy.size, 1, arrive)
+    }
+    return buddy
+  }
+}

@@ -8,3 +8,4 @@ for name in demo nap; do
 done
 cp build/page/demo055.png docs/still.png
 cp build/page/nap021.png docs/asleep.png
+cp build/page/{pop,folk,jazz,rock}.png docs/

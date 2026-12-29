@@ -13,8 +13,8 @@ import AppKit
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    let accent = Style.color(0x5441BE)
-    let text = selected ? accent : Style.color(0x383347)
+    let accent = Style.adaptive(0x5943B0, 0xC2B2FF)
+    let text = selected ? accent : Style.adaptive(0x383347, 0xF0EBFF)
     func word(_ str: String, _ font: NSFont, _ y: Double) {
       let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: text]
       let size = (str as NSString).size(withAttributes: attrs)
@@ -23,10 +23,12 @@ import AppKit
     }
     func frame(_ box: NSRect, _ radius: Double) {
       let outline = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
-      (isHighlighted ? Style.color(0xDDD8FE) : selected ? Style.color(0xEEEAFF) : NSColor.white)
+      (isHighlighted
+        ? Style.adaptive(0xDDD8FE, 0x564D71)
+        : selected ? Style.adaptive(0xEEEAFF, 0x3D345C) : Style.adaptive(0xFFFFFF, 0x2B2839))
         .setFill()
       outline.fill()
-      (selected ? accent : Style.color(0xE4DFE0)).setStroke()
+      (selected ? accent : Style.adaptive(0xE4DFE0, 0x474353)).setStroke()
       outline.lineWidth = selected ? 1.65 : 1
       outline.stroke()
     }
@@ -70,8 +72,13 @@ import AppKit
         NSGradient(colors: [colors[4], colors[0], colors[3], colors[2], colors[1], colors[5]])!
           .draw(in: disk.bounds, angle: 38)
       } else {
-        Style.color(Style.colors[tag - 1].1).setFill()
-        disk.fill()
+        let tint = Style.color(Style.colors[tag - 1].1)
+        NSGradient(colors: [
+          tint.blended(withFraction: 0.23, of: .white)!, tint,
+          tint.blended(withFraction: 0.12, of: .black)!,
+        ])?.draw(in: disk.bounds, angle: 75)
+        NSColor.white.withAlphaComponent(0.52).setFill()
+        NSBezierPath(ovalIn: NSRect(x: x - 7.0, y: y - 9.4, width: 6.2, height: 3.3)).fill()
       }
       Style.color(0x38234A).withAlphaComponent(0.15).setStroke()
       disk.lineWidth = 1.65
