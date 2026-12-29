@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools="$(xcode-select -p)"
+flags=()
+if [[ -d "$tools/Library/Developer/Frameworks/Testing.framework" ]]; then
+    for dir in "$tools/Library/Developer/Frameworks" "$tools/Library/Developer/usr/lib"; do
+        flags+=(-Xlinker -rpath -Xlinker "$dir")
+    done
+    flags+=(-Xswiftc -plugin-path -Xswiftc "$tools/usr/lib/swift/host/plugins/testing")
+fi
+swift test ${flags[@]+"${flags[@]}"} "$@"
