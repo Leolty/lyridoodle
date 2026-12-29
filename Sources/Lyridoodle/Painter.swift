@@ -6,6 +6,7 @@ import QuartzCore
 final class Painter {
   static let width = 112, height = 58, baseline = 9.0
   let device: MTLDevice, queue: MTLCommandQueue, pipeline: MTLRenderPipelineState
+  var paint = Style.rgb(Style().ink)
   let scale: Int
   struct Tile {
     let surface: IOSurface
@@ -64,9 +65,13 @@ final class Painter {
       enc.setRenderPipelineState(pipeline)
       let bones = pose.bones()
       var info = F4(
-        Float(bones.count), Float(scale), Float(Self.width) / 2,
+        pose.artist == .pencil ? 1 : 0, Float(scale), Float(Self.width) / 2,
         Float(Self.height) - Float(Self.baseline))
       enc.setFragmentBytes(&info, length: MemoryLayout<F4>.stride, index: 0)
+      var face = F4(cos(pose.yaw), sin(pose.yaw), pose.blink, Float(pose.stretch))
+      enc.setFragmentBytes(&face, length: MemoryLayout<F4>.stride, index: 2)
+      var paint = self.paint
+      enc.setFragmentBytes(&paint, length: MemoryLayout<F4>.stride, index: 3)
       bones.withUnsafeBytes { bytes in
         enc.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 1)
       }
@@ -79,53 +84,4 @@ final class Painter {
     for (layer, tile) in pending { layer.contents = tile.surface }
   }
 
-  static let shader = """
-    #include <metal_stdlib>
-    using namespace metal;
-    struct Bone { float4 a, b, color; };
-    vertex float4 tileVertex(uint i [[vertex_id]]) {
-        return float4(i==1 ? 3 : -1, i==2 ? 3 : -1, 0, 1);
-    }
-    // Intersect an orthographic ray with each tapered capsule. The highest
-    // point of the swept spheres is either an endpoint or a tangent.
-    fragment float4 draw(float4 pixel [[position]],constant float4& info [[buffer(0)]],
-                         constant Bone* bones [[buffer(1)]]) {
-        float2 p = float2(pixel.x / info.y - info.z, info.w - pixel.y / info.y);
-        float depth = -1000, dist = 10;
-        float3 n = 0, color = 0;
-        for(int i=0;i<int(info.x);++i) {
-            float4 a = bones[i].a, b = bones[i].b;
-            float2 q = p-a.xy;
-            float4 d = b-a;
-            if(any(abs(q-d.xy*0.5)>abs(d.xy)*0.5+max(a.w,b.w)+1.6)) continue;
-            float k = dot(d.xy,d.xy)-d.w*d.w;
-            float l = dot(q,d.xy)+a.w*d.w;
-            float h = a.w*a.w-dot(q,q);
-            float mid = k>0.0001 ? l/k : 0;
-            float t = k>0.0001 ? saturate(mid) : float(2*l>k);
-            float4 center = a+t*d;
-            float2 r = p-center.xy;
-            float delta = length(r)-center.w;
-            dist = min(dist,delta);
-            if(delta>0) continue;
-            if(k>0.0001 && d.z!=0) {
-                t = saturate(mid+d.z*sqrt(max(0.0f,(h+l*mid)/(k*(k+d.z*d.z)))));
-                center = a+t*d;
-                r = p-center.xy;
-            }
-            float z = sqrt(max(0.0f,center.w*center.w-dot(r,r)));
-            if(center.z+z > depth) {
-                depth = center.z+z;
-                n = float3(r,z)/center.w;
-                color = bones[i].color.xyz;
-            }
-        }
-        float alpha = 1.0-smoothstep(0.68,1.36,dist);
-        float3 border = float3(0.20,0.075,0.052);
-        float light = dot(n,normalize(float3(-0.36,0.68,0.81)));
-        float3 coat = color*(0.79+0.22*light) + 0.10*pow(saturate(light),12.0);
-        float3 ink = mix(border,coat,1.0-smoothstep(-0.45,0.0,dist));
-        return float4(ink*alpha,alpha);
-    }
-    """
 }

@@ -53,6 +53,7 @@ struct Line {
   let pass: Int
   let words: [WordBeat]
   let gap: Double
+  var exact = true
   var right: Double { x + width }
   var finish: Double { end + gap }
 
@@ -78,6 +79,7 @@ struct Cue {
 }
 
 struct Score {
+  var live = false
   let font: NSFont
   let lines: [Line]
   let duration: Double
@@ -86,12 +88,8 @@ struct Score {
   static let inset = 105.0
   static let margin = 58.0
 
-  init(width: Double, phrases: [Phrase] = Phrase.demo) {
-    let plain = NSFont.systemFont(ofSize: 22, weight: .bold)
-    let face =
-      NSFont(
-        descriptor: plain.fontDescriptor.withDesign(.rounded) ?? plain.fontDescriptor, size: 22)
-      ?? plain
+  init(width: Double, phrases: [Phrase] = Phrase.demo, style: Style = Style()) {
+    let face = style.font
     font = face
     let room = width - Self.inset - Self.margin
     precondition(room > 0)
@@ -163,28 +161,126 @@ struct Score {
     passes = pass + 1
   }
 
+  init(width: Double, sheet: Sheet, style: Style = Style()) {
+    live = true
+    font = style.font
+    home = Self.inset
+    let room = width - Self.margin - Self.inset
+    let face = style.font
+    func shape(_ s: String) -> CTLine {
+      CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: face]))
+    }
+    func measure(_ s: String) -> Double {
+      ceil(CTLineGetTypographicBounds(shape(s), nil, nil, nil))
+    }
+    var sections = [LyricRow]()
+    for row in sheet.rows {
+      var tokens = [LyricToken]()
+      for word in row.tokens {
+        if measure(word.text) <= room {
+          tokens.append(word)
+          continue
+        }
+        // Only a single token wider than the whole Dock needs grapheme cuts.
+        let span = (word.end - word.start) / Double(max(1, word.text.count))
+        for (i, c) in word.text.enumerated() {
+          tokens.append(
+            LyricToken(
+              text: String(c), start: word.start + span * Double(i),
+              end: word.start + span * Double(i + 1)))
+        }
+      }
+      var i = 0
+      while i < tokens.count {
+        var j = i + 1
+        var phrase = tokens[i].text
+        var clause: Int?
+        while j < tokens.count {
+          if let last = phrase.trimmingCharacters(in: .whitespaces).last,
+            ",;:!?，。！？、".contains(last)
+          {
+            clause = j
+          }
+          let trial = phrase + tokens[j].text
+          if measure(trial.trimmingCharacters(in: .whitespaces)) > room { break }
+          phrase = trial
+          j += 1
+        }
+        if j < tokens.count, let clause, clause > i + 1 { j = clause }
+        sections.append(LyricRow(tokens: Array(tokens[i..<j]), exact: row.exact))
+        i = j
+      }
+    }
+    var result = [Line]()
+    var pass = 0
+    var x = Self.inset
+    for (i, row) in sections.enumerated() {
+      let text = row.tokens.map(\.text).joined()
+      let line = shape(text)
+      let w = measure(row.text)
+      if x > Self.inset && x + w > width - Self.margin {
+        pass += 1
+        x = Self.inset
+      }
+      let next = i + 1 < sections.count ? sections[i + 1].start : row.end
+      var offset = 0
+      var beats = [WordBeat]()
+      for token in row.tokens {
+        let a = CTLineGetOffsetForStringIndex(line, offset, nil)
+        offset += token.text.utf16.count
+        let b = CTLineGetOffsetForStringIndex(line, offset, nil)
+        beats.append(
+          WordBeat(
+            start: token.start, end: max(token.start + 0.001, token.end), left: x + min(w, a),
+            right: x + min(w, b)))
+      }
+      let linked =
+        i + 1 < sections.count && x + w + 32 + measure(sections[i + 1].text) <= width - Self.margin
+      let joinTime = linked && !row.exact ? min(0.16, (next - row.start) * 0.06) : 0
+      let end = max(row.start, min(row.end, next - joinTime))
+      if joinTime > 0 && row.end > end {
+        let k = (end - row.start) / max(0.001, row.end - row.start)
+        beats = beats.map {
+          WordBeat(
+            start: row.start + ($0.start - row.start) * k,
+            end: row.start + ($0.end - row.start) * k, left: $0.left, right: $0.right)
+        }
+      }
+      result.append(
+        Line(
+          text: text, x: x, width: w, start: row.start, end: end, pass: pass, words: beats,
+          gap: max(0, next - end), exact: row.exact))
+      x += w + 32
+    }
+    lines = result
+    passes = pass + 1
+    duration = result.last?.end ?? 0
+  }
+
   func cue(at seconds: Double) -> Cue {
-    let loop = Int(seconds / duration)
-    let t = seconds.truncatingRemainder(dividingBy: duration)
+    let loop = live ? 0 : Int(seconds / duration)
+    let t = live ? seconds : seconds.truncatingRemainder(dividingBy: duration)
     let i = lines.firstIndex { $0.finish > t } ?? lines.count - 1
     let line = lines[i]
     let next = lines[(i + 1) % lines.count]
     let start = lines.firstIndex { $0.pass == line.pass }!
     let last = lines.last { $0.pass == line.pass }!
-    let wraps = line.gap == 0
+    let wraps = i + 1 == lines.count || next.pass != line.pass
     let tip =
       t < line.end || wraps
-      ? line.tip(at: t) : mix(line.right, next.x, ease((t - line.end) / line.gap))
+      ? line.tip(at: t) : mix(line.right, next.x, ease((t - line.end) / max(0.001, line.gap)))
     let old = start == 0 ? (loop == 0 ? nil : lines.count - 1) : start - 1
     let word = line.words.first { t < $0.end }
     let lift =
-      word.map { w in
+      !line.exact
+      ? 0
+      : word.map { w in
         sin(Double.pi * unit((t - w.start) / (w.end - w.start)))
           * unit((w.end - w.start - 0.46) / 0.42)
       } ?? 0
     return Cue(
       index: i, artist: (loop * passes + line.pass).isMultiple(of: 2) ? .pencil : .brush,
-      time: t, tip: tip, passAge: t - lines[start].start, passStart: lines[start].start,
+      time: t, tip: tip, passAge: max(0, t - lines[start].start), passStart: lines[start].start,
       passEnd: last.end, oldIndex: old, wraps: wraps, lift: lift)
   }
 }

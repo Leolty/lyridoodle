@@ -8,10 +8,15 @@ final class Lettering {
   let root = CALayer(), blue = CALayer()
   let line: Line
   let pad = 7.0
-  let height = 39.0
+  let height: Double
+  let style: Style
+  let artist: Artist
   let full: Double
 
-  init(_ line: Line, font: NSFont, scale: Int) {
+  init(_ line: Line, font: NSFont, scale: Int, style: Style, artist: Artist) {
+    self.style = style
+    self.artist = artist
+    self.height = ceil(font.ascender + 22)
     self.line = line
     full = line.width + 2 * pad
     root.anchorPoint = .zero
@@ -39,16 +44,16 @@ final class Lettering {
       bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-    let ink = NSColor(srgbRed: 0.14, green: 0.79, blue: 1, alpha: 1)
+    let fill = painted ? style.ink : style.paper
     func letters(_ color: NSColor) -> CTLine {
       CTLineCreateWithAttributedString(
         NSAttributedString(
           string: line.text,
           attributes: [.font: font, .foregroundColor: color]))
     }
-    let edge = NSColor(srgbRed: 0.055, green: 0.067, blue: 0.11, alpha: 0.96)
+    let edge = style.edge(for: fill)
     ctx.setLineJoin(.round)
-    ctx.setLineWidth(3.1)
+    ctx.setLineWidth(2 * style.weight)
     ctx.setStrokeColor(edge.cgColor)
     ctx.setTextDrawingMode(.stroke)
     ctx.setShadow(
@@ -58,7 +63,34 @@ final class Lettering {
     ctx.setShadow(offset: .zero, blur: 0, color: nil)
     ctx.setTextDrawingMode(.fill)
     ctx.textPosition = CGPoint(x: pad, y: 11.5)
-    CTLineDraw(letters(painted ? ink : .white), ctx)
+    CTLineDraw(letters(Style.color(fill)), ctx)
+    if painted {
+      // Surface finish is baked once into the glyphs, never per video frame.
+      ctx.setBlendMode(.sourceAtop)
+      if artist == .pencil {
+        var seed: UInt32 = 831
+        ctx.setFillColor(CGColor(gray: 1, alpha: 0.23))
+        for _ in 0..<Int(full * style.size / 4) {
+          seed = seed &* 1_664_525 &+ 1_013_904_223
+          let x = Double(seed % 10007) / 10007 * full
+          let y = Double(seed >> 16) / 65536 * style.size + 9
+          ctx.fill(CGRect(x: x, y: y, width: 0.7, height: 0.48))
+        }
+      } else {
+        let colors = [
+          CGColor(gray: 0, alpha: 0.12), CGColor(gray: 1, alpha: 0.04),
+          CGColor(gray: 1, alpha: 0.33),
+        ]
+        if let wash = CGGradient(
+          colorsSpace: CGColorSpaceCreateDeviceGray(), colors: colors as CFArray,
+          locations: [0, 0.54, 1])
+        {
+          ctx.drawLinearGradient(
+            wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 12 + 0.76 * style.size),
+            options: [])
+        }
+      }
+    }
     return ctx.makeImage()!
   }
 

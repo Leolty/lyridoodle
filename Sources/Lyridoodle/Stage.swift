@@ -9,21 +9,37 @@ final class Stage {
   let painter: Painter
   let root = CALayer(), words = CALayer(), lead = CALayer(), other = CALayer()
   let shade = CAGradientLayer()
-  let captions: [Lettering]
+  let style: Style
+  private var cache = [Int: Lettering]()
+  private func caption(_ index: Int, _ artist: Artist) -> Lettering {
+    let key = 2 * index + (artist == .pencil ? 0 : 1)
+    if let value = cache[key] { return value }
+    if cache.count >= 9, let entry = cache.first(where: { $0.value.root.isHidden }) {
+      entry.value.root.removeFromSuperlayer()
+      cache.removeValue(forKey: entry.key)
+    }
+    let value = Lettering(
+      score.lines[index], font: score.font, scale: painter.scale, style: style, artist: artist)
+    words.addSublayer(value.root)
+    cache[key] = value
+    return value
+  }
   var fading = 0.0, lift = 0.0, lastSample = -1.0, peak = 0.0
   var lastUpdate = 0.0, lastRest = -1.0, lastX = 0.0
   let origin = Painter.baseline
 
-  init(_ dock: Dock) throws {
+  init(_ dock: Dock, sheet: Sheet? = nil, style: Style = Style()) throws {
+    self.style = style
     self.dock = dock
     let scale = Int(dock.screen.backingScaleFactor)
     painter = try Painter(scale: scale)
-    let layout = Score(width: dock.rect.width)
-    score = layout
-    captions = layout.lines.map { Lettering($0, font: layout.font, scale: scale) }
+    painter.paint = Style.rgb(style.ink)
+    score =
+      sheet.map { Score(width: dock.rect.width, sheet: $0, style: style) }
+      ?? Score(width: dock.rect.width, style: style)
     let bounds = CGRect(
       x: dock.rect.minX, y: dock.rect.maxY - origin, width: dock.rect.width,
-      height: 85 + dock.magnification)
+      height: 115 + dock.magnification)
     panel = NSPanel(
       contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
@@ -54,7 +70,7 @@ final class Stage {
     }
     words.frame = root.bounds
     root.addSublayer(words)
-    for caption in captions { words.addSublayer(caption.root) }
+
     shade.startPoint = CGPoint(x: 0, y: 0.5)
     shade.endPoint = CGPoint(x: 1, y: 0.5)
     shade.frame = words.bounds
@@ -106,10 +122,32 @@ final class Stage {
     return Ridge(x: lastX, height: lift, tile: dock.tile)
   }
 
-  func draw(_ clock: Double, pointer: CGPoint) {
+  func draw(_ clock: Double, pointer: CGPoint, asleep: Double = 0) {
     let cue = score.cue(at: clock)
     var writer = Pose.writer(cue, clock: clock)
     var buddy = Pose.partner(cue, score: score, clock: clock)
+    let line = score.lines[cue.index]
+    let before = max(0, line.start - clock)
+    let afterLast = max(0, clock - line.end)
+    let nextStart =
+      cue.index + 1 < score.lines.count ? score.lines[cue.index + 1].start : Double.infinity
+    let rest =
+      score.live
+      ? max(
+        asleep, ease((before - 0.35) / 0.8),
+        ease((afterLast - 0.2) / 0.66) * ease((nextStart - clock - 0.2) / 0.82)) : 0
+    if rest > 0 {
+      writer.stride *= 1 - rest
+      writer.writing *= 1 - rest
+      writer.still = rest
+      buddy.still = rest
+      buddy.stride *= 1 - rest
+      buddy.writing *= 1 - rest
+      if before > 0 {
+        buddy.center = mix(buddy.center, 163, rest)
+        buddy.opacity = mix(buddy.opacity, 0.8, rest)
+      }
+    }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     let ridge = followPointer(pointer, now: CACurrentMediaTime())
@@ -124,7 +162,7 @@ final class Stage {
     }
     place(lead, writer, up)
     place(other, buddy, returning)
-    if buddy.stride > 0 || buddy.writing > 0 || buddy.turn > 0 || returning > 0.1
+    if asleep > 0 || buddy.stride > 0 || buddy.writing > 0 || buddy.turn > 0 || returning > 0.1
       || clock - lastRest > 0.08
     {
       painter.render([(writer, lead), (buddy, other)])
@@ -132,17 +170,17 @@ final class Stage {
     } else {
       painter.render([(writer, lead)])
     }
-    for item in captions where !item.root.isHidden { item.root.isHidden = true }
-    let line = score.lines[cue.index]
-    let after = (cue.index + 1) % captions.count
+    words.opacity = Float(1 - rest)
+    for item in cache.values where !item.root.isHidden { item.root.isHidden = true }
+    let after = (cue.index + 1) % score.lines.count
     let next = score.lines[after]
     // Old ink is erased right to left. A new line always has priority.
     var previewDelay = 0.0
     if let i = cue.oldIndex, i != cue.index, i != after, score.lines[i].x > line.right,
       cue.passAge < 4
     {
-      let old = captions[i]
-      let edge = cue.passAge < 0.25 ? old.line.right + 8 : buddy.eraser
+      let old = caption(i, cue.artist.partner)
+      let edge = cue.passAge < 0.36 ? old.line.right + 8 : buddy.eraser
       let conflict = old.line.x < next.right + 10 && old.line.right > next.x
       if conflict { previewDelay = 1.75 }
       let fade = conflict ? 1 - ease((cue.passAge - 1.3) / 0.45) : 1
@@ -151,7 +189,7 @@ final class Stage {
         fill: .infinity, opacity: fade * 0.55 * (1 - ease((cue.passAge - 1.15) / 1.6)), until: edge)
     }
     if cue.index > 0 {
-      let previous = captions[cue.index - 1]
+      let previous = caption(cue.index - 1, cue.artist)
       if previous.line.pass == line.pass && cue.time - line.start < 0.65
         && (!cue.wraps || previous.line.x > next.right)
       {
@@ -159,13 +197,14 @@ final class Stage {
         previous.show(fill: .infinity, opacity: 1 - ease((cue.time - line.start) / 0.65))
       }
     }
-    if !cue.wraps || next.right + 10 < line.x {
-      captions[after].root.position.y = origin + 28
+    if (!cue.wraps || next.right + 10 < line.x) && (!score.live || after != 0) {
+      let upcoming = caption(after, cue.wraps ? cue.artist.partner : cue.artist)
+      upcoming.root.position.y = origin + 28
       let arrive = ease((cue.time - line.start - previewDelay) / 0.33)
       let ready = ease((line.end - cue.time) / 0.32)
-      captions[after].show(fill: -.infinity, opacity: arrive * (1 - 0.35 * ready))
+      upcoming.show(fill: -.infinity, opacity: arrive * (1 - (1 - style.preview) * ready))
     }
-    let current = captions[cue.index]
+    let current = caption(cue.index, cue.artist)
     current.root.position.y = origin + 28 + up
     current.show(fill: cue.tip, opacity: 1)
     CATransaction.commit()
