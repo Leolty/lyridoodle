@@ -7,7 +7,8 @@ enum Interlude {
   case paused(Double)
   case stopped(Double)
   static let settleTime = 3.8
-  static let exitTime = 8.1
+  static let exitTime = 9.5
+  static func wake(_ artist: Artist) -> Double { artist == .pencil ? 4.62 : 3.78 }
 }
 
 extension Pose {
@@ -32,7 +33,7 @@ extension Pose {
       }
     case .stopped(let t):
       clock += t
-      let wake = (dog ? 3.22 : 2.38)
+      let wake = Interlude.wake(artist)
       let sleep = ease(t / 0.9) * (1 - ease((t - wake) / 0.45))
       let relax = ease(t / 0.65)
       still = max(still * (1 - relax), sleep)
@@ -59,7 +60,7 @@ extension Pose {
       travel += distance
       stride += ease((leave - 0.78) / 0.27)
       // On a long Dock, let the last few steps disappear into the edge.
-      opacity *= 1 - ease((t - 7.55) / 0.54)
+      opacity *= 1 - ease((t - Interlude.exitTime + 0.55) / 0.54)
     }
   }
 
@@ -145,6 +146,28 @@ extension Pose {
       buddy.travel = mix(buddy.travel, score.home - 13 * (1 - arrive), progress)
       buddy.stride = mix(buddy.stride, sin(.pi * arrive), progress)
       buddy.size = mix(buddy.size, 1, arrive)
+    }
+    // Keep the outgoing pose through the weight transfer. Let the incoming
+    // animal lift its first paw in anticipation, with the exact gait phase
+    // that the writing rig will sample on the first syllable.
+    if let old = cue.oldIndex, cue.passAge < 0.10 {
+      let settle = ease(cue.passAge / 0.10)
+      let step = score.lines[old].departure
+      let period = buddy.artist == .pencil ? 36.0 : 32.0
+      let delta = (step - buddy.travel).remainder(dividingBy: period)
+      buddy.travel += delta * (1 - settle)
+      buddy.stride = mix(1, buddy.stride, settle)
+    }
+    if cue.wraps && (!score.live || cue.index + 1 < score.lines.count) {
+      let remaining = score.lines[cue.index].finish - cue.time
+      let lead = min(0.16, (cue.passEnd - cue.passStart) * 0.10)
+      if remaining < lead && lead > 0 {
+        let lift = ease(1 - remaining / lead)
+        buddy.travel = score.home
+        buddy.stride = mix(buddy.stride, 1, lift)
+        buddy.opacity = mix(buddy.opacity, 1, lift)
+        buddy.size = mix(buddy.size, 1, lift)
+      }
     }
     return buddy
   }

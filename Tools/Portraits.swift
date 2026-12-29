@@ -8,7 +8,7 @@ import Metal
   static let score = Score(width: 1670)
   static func pose(_ time: Double, other: Bool = false) -> Pose {
     let cue = score.cue(at: time)
-    return other ? .partner(cue, score: score, clock: time) : .writer(cue, clock: time)
+    return other ? .relay(cue, score: score, clock: time) : .writer(cue, clock: time)
   }
   static func render(
     _ actors: [Pose], scale: Int, columns: Int, painter: Painter, transparent: Bool = false
@@ -93,15 +93,19 @@ import Metal
       return actor
     }
     let moments: [Interlude] = [
-      .paused(1.16), .paused(2.08), .stopped(2.05), .stopped(3.71), .stopped(4.81),
+      .paused(1.16), .paused(2.08), .stopped(2.05), .stopped(Interlude.wake(.pencil) + 0.49),
+      .stopped(Interlude.wake(.pencil) + 1.59),
     ]
     let expressions = render(
       moments.flatMap { [reaction(2.24, $0), reaction(12.25, $0)] }, scale: scale, columns: 2,
       painter: painter)
     try NSBitmapImageRep(cgImage: expressions).representation(using: .png, properties: [:])!.write(
       to: folder.appendingPathComponent("Acting.png"))
-    let waking = [3.29, 3.37, 3.43, 3.48, 3.52, 3.76].flatMap { t in
-      [reaction(2.24, .stopped(t)), reaction(12.25, .stopped(t - 0.84))]
+    let waking = [0.07, 0.15, 0.21, 0.26, 0.30, 0.54].flatMap { t in
+      [
+        reaction(2.24, .stopped(Interlude.wake(.pencil) + t)),
+        reaction(12.25, .stopped(Interlude.wake(.brush) + t)),
+      ]
     }
     let wake = render(waking, scale: 3, columns: 4, painter: try Painter(scale: 3))
     try NSBitmapImageRep(cgImage: wake).representation(using: .png, properties: [:])!.write(
@@ -109,7 +113,7 @@ import Metal
     if CommandLine.arguments.contains("--motion") {
       let size = 4
       let p = try Painter(scale: size)
-      let count = 225
+      let count = 260
       let dest = CGImageDestinationCreateWithURL(
         folder.appendingPathComponent("motion.gif") as CFURL, "com.compuserve.gif" as CFString,
         count, nil)!

@@ -12,6 +12,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var fps = 0.0
   private var lastPointer: CGPoint?
   private var paintEngine: Painter?
+  private var preparing = true
   private var hidden = false
   private var item: NSStatusItem!
   private var toggle: NSMenuItem!
@@ -46,12 +47,17 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // Compile in parallel with the first song lookup. Until the renderer
+    // is ready, Music can still pause, seek or switch to a different song.
+    let warmup = Task.detached(priority: .userInitiated) { Painter.prepare() }
     let args = CommandLine.arguments
     if let i = args.firstIndex(of: "--inspect"), i + 1 < args.count {
       directory = URL(fileURLWithPath: args[i + 1])
       inspectActing = args.contains("--acting")
       captureTimes = [0.55, 2.3, 5.25, 9.92, 10.28, 10.95, 11.66, 12.65, 14.9, 20.7, 21.65]
-      if inspectActing { captureTimes += [23.2, 24.11, 26.52, 27.96, 28.72, 29.46, 31.45, 33.3] }
+      if inspectActing {
+        captureTimes += [23.2, 24.11, 26.52, 27.96, 29.36, 30.12, 30.86, 32.85, 34.7]
+      }
     }
     hidden = args.contains("--hidden")
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -76,7 +82,16 @@ final class App: NSObject, NSApplicationDelegate {
     following = UserDefaults.standard.bool(forKey: "FollowMusic") && directory == nil
     music.update = { [weak self] state in self?.receive(state) }
     if following { music.setEnabled(!hidden) }
-    if stage == nil { configure() }
+    Task {
+      await warmup.value
+      preparing = false
+      if !following { clock.reset(at: CACurrentMediaTime()) }
+      configure()
+      showInspector()
+    }
+  }
+
+  private func showInspector() {
     if let directory, #available(macOS 14.4, *) {
       let prefs = makeSettings()
       prefs.status.stringValue = message
@@ -268,7 +283,7 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   private func configure() {
-    guard item != nil else { return }
+    guard item != nil, !preparing else { return }
     timer?.invalidate()
     timer = nil
     stage?.panel.orderOut(nil)
@@ -353,7 +368,7 @@ final class App: NSObject, NSApplicationDelegate {
     if inspectActing, directory != nil, !following, t >= 22 {
       let act: Interlude = t < 25 ? .paused(t - 22) : .stopped(t - 25)
       stage.draw(2.24, pointer: pointer, state: act)
-      if t >= 33.6 {
+      if t >= 25.5 + Interlude.exitTime {
         NSApp.terminate(nil)
         return
       }

@@ -56,6 +56,12 @@ struct Line {
   var exact = true
   var right: Double { x + width }
   var finish: Double { end + gap }
+  // Glyphs have fractional advances. A rounded layout width can shift a
+  // paw by a whole point at an otherwise seamless change of writer.
+  var departure: Double {
+    guard gap == 0, let last = words.last, abs(last.end - end) < 0.0001 else { return right }
+    return last.right
+  }
 
   // An instrumental breath inside a timed line leaves the lettering on screen.
   func breath(at t: Double) -> Double {

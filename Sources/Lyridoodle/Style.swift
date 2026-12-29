@@ -12,8 +12,11 @@ struct Style: Codable {
   var ink = colors[0].1
   var automatic = true
   var paper: Int { 0xFFFCF5 }
-  var outline: Int { 0x161527 }
-  var weight: Double { size * 0.069 }
+  var edge: NSColor {
+    // Keep enough blue-black under pale lettering on bright wallpaper.
+    Self.color(0x121225).blended(withFraction: 0.055, of: Self.color(ink))!
+  }
+  var weight: Double { max(1.16, size * 0.057) }
   var preview: Double { 0.7 }
 
   // Retain the closest equivalent when migrating a look from the prototype.
@@ -80,9 +83,6 @@ struct Style: Codable {
   static func color(_ value: Int) -> NSColor {
     let v = rgb(value)
     return NSColor(srgbRed: CGFloat(v.x), green: CGFloat(v.y), blue: CGFloat(v.z), alpha: 1)
-  }
-  func edge(for value: Int) -> NSColor {
-    Style.color(outline)
   }
 }
 

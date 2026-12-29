@@ -4,7 +4,7 @@ A pencil dachshund and a paintbrush fox draw the words to your music on the Mac 
 
 ![The dog finds a moon in his shoe while the fox waits on the Dock](docs/still.png)
 
-The dog writes with his nose. On a long note he stretches out and howls. When he runs out of Dock, the fox is waiting at the other end. She paints the next line with her tail while he rubs out the last one with his pink eraser.
+The dog writes with his nose. On a long note he stretches out and howls. When he runs out of Dock, the fox is waiting at the other end. She paints the next line with her tail while he rubs out the last one with his pink eraser. When it’s his turn again, she wipes away her brushwork with her nose.
 
 [Open the silent rehearsal](docs/index.html) to see them trade places. Try letting them nap.
 
@@ -19,11 +19,11 @@ open build/Lyridoodle.app
 
 The app starts with a silent rehearsal. Click the pencil in the menu bar, choose **Settings**, then turn on **Follow Apple Music**. Allow Lyridoodle to read Music's current track when macOS asks. You can change that permission in System Settings under Privacy & Security → Automation. This is a locally signed development build.
 
-Click the evening sky in **Settings** to see the handoff again. With automatic choices enabled and no song playing, each click tries another fictional track. The samples stay local.
+Click the evening sky in **Settings** to see the handoff again. With automatic choices enabled and no song playing, each click tries another fictional track. The pop, folk, jazz and rock samples stay local.
 
 **By genre** chooses lettering from the genre Music provides. Unknown genres use Rounded. Pick a specific face to keep it across songs. **Per song** picks a repeatable paint color from the title and artist. Choose a swatch for the same paint every time.
 
-The overlay passes clicks through. Bring the pointer close and the words fade around it. Pause to see who looks up. When playback stops, the animals have a short nap, take one last look and walk off.
+The overlay passes clicks through. Bring the pointer close and the words fade around it. Pause to see who looks up. When playback stops, the dachshund puts his chin on his paws and the fox curls up behind her tail. They wake up one at a time, wave and walk off.
 
 ## Where the words come from
 
@@ -36,8 +36,8 @@ The pencil menu identifies the timing source. When a search takes a moment, the 
 - `Score.swift` measures lines with Core Text and schedules passes across the available width.
 - `Playback.swift` reconciles Music position samples and chooses when to switch timing sources.
 - `Settings.swift` and `Twilight.swift` embed a second stage in the settings window.
-- `Rig.swift` and `Acting.swift` pose the animals around the writing contact. The pause clock runs independently of the lyric clock.
-- `Coat.swift` shades the animals in Metal. Their eyes, ears and smiles follow the head as it turns. The live app draws two small tiles. Only the local preview page uses exported animation.
+- `Rig.swift` and `Acting.swift` put the writing tip on the current word. `Puppet.swift` poses the skeleton, face and paws around that point. The pause clock runs independently of the lyric clock.
+- `Form.swift` defines the 3D surfaces. `Coat.swift` shades the lacquer, wood, fur, glass eyes and wet paint in Metal. `Painter.swift` shares the compiled shaders between the Dock and Settings. The live app draws two small tiles. The preview page uses exported animation.
 - `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
 - `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
 

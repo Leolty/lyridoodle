@@ -16,14 +16,16 @@ final class Painter {
   private var tiles = [Tile]()
   private var cursor = 0
 
-  init(scale: Int) throws {
-    guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue()
-    else { throw CocoaError(.featureUnsupported) }
-    self.scale = scale
-    device = d
-    queue = q
-    let lib = try d.makeLibrary(source: Self.shader, options: nil)
-    pipelines = try [Artist.pencil, .brush].map { artist in
+  // Metal's pipeline states are immutable. Share the compilation across
+  // displays and the Settings stage, but give each stage its own surfaces.
+  private struct Programs: Sendable {
+    let device: MTLDevice
+    let states: [MTLRenderPipelineState]
+  }
+  private static let programs = Result<Programs, Error> {
+    guard let d = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
+    let lib = try d.makeLibrary(source: Painter.form + Painter.coat, options: nil)
+    let states = try [Artist.pencil, .brush].map { artist in
       var dog = artist == .pencil
       let values = MTLFunctionConstantValues()
       values.setConstantValue(&dog, type: .bool, index: 0)
@@ -33,6 +35,19 @@ final class Painter {
       p.colorAttachments[0].pixelFormat = .bgra8Unorm
       return try d.makeRenderPipelineState(descriptor: p)
     }
+    return Programs(device: d, states: states)
+  }
+
+  static func prepare() { _ = programs }
+
+  init(scale: Int) throws {
+    let programs = try Self.programs.get()
+    let d = programs.device
+    guard let q = d.makeCommandQueue() else { throw CocoaError(.featureUnsupported) }
+    self.scale = scale
+    device = d
+    queue = q
+    pipelines = programs.states
     let w = Self.width * scale
     let h = Self.height * scale
     let t = MTLTextureDescriptor.texture2DDescriptor(
@@ -56,10 +71,11 @@ final class Painter {
     var pending = [(CALayer, Tile)]()
     for (pose, layer) in actors {
       guard
-        let index = (1...tiles.count).map({ (cursor + $0) % tiles.count }).first(where: { i in
-          !tiles[i].surface.isInUse
-            && !pending.contains(where: { $0.1.surface === tiles[i].surface })
-        })
+        let index = (1...tiles.count).lazy.map({ (self.cursor + $0) % self.tiles.count }).first(
+          where: { i in
+            !tiles[i].surface.isInUse
+              && !pending.contains(where: { $0.1.surface === tiles[i].surface })
+          })
       else { continue }
       cursor = index
       let tile = tiles[index]
@@ -69,7 +85,7 @@ final class Painter {
       pass.colorAttachments[0].storeAction = .store
       guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { continue }
       enc.setRenderPipelineState(pipelines[pose.artist == .pencil ? 0 : 1])
-      let bones = pose.bones()
+      let puppet = Puppet(pose)
       var info = F4(
         0, Float(scale), Float(Self.width) / 2,
         Float(Self.height) - Float(Self.baseline))
@@ -79,9 +95,9 @@ final class Painter {
       var paint = self.paint
       paint.w = Float(pose.glance)
       enc.setFragmentBytes(&paint, length: MemoryLayout<F4>.stride, index: 3)
-      var skull = Face(pose, bones)
+      var skull = puppet.face
       enc.setFragmentBytes(&skull, length: MemoryLayout<Face>.stride, index: 4)
-      bones.withUnsafeBytes { bytes in
+      puppet.bones.withUnsafeBytes { bytes in
         enc.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 1)
       }
       enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

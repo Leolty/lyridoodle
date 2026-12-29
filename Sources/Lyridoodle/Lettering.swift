@@ -53,24 +53,24 @@ final class Lettering {
     }
     // One shared keyline keeps the weight constant while pigment crosses each glyph.
     if !painted {
-      let edge = style.edge(for: fill)
+      let edge = style.edge
       ctx.setLineJoin(.round)
       ctx.setLineWidth(2 * style.weight)
       ctx.setStrokeColor(edge.cgColor)
       ctx.setTextDrawingMode(.stroke)
       ctx.setShadow(
-        offset: CGSize(width: 0, height: -1), blur: 3, color: CGColor(gray: 0, alpha: 0.85))
-      ctx.textPosition = CGPoint(x: pad, y: 11.5)
+        offset: CGSize(width: 0.65, height: -1.25), blur: 3.4, color: CGColor(gray: 0, alpha: 0.72))
+      ctx.textPosition = CGPoint(x: pad, y: 13)
       CTLineDraw(letters(edge), ctx)
       ctx.setShadow(offset: .zero, blur: 0, color: nil)
     }
     ctx.setTextDrawingMode(.fill)
-    ctx.textPosition = CGPoint(x: pad, y: 11.5)
+    ctx.textPosition = CGPoint(x: pad, y: 13)
     CTLineDraw(letters(Style.color(fill)), ctx)
     if painted {
       // Surface finish is baked once into the glyphs, never per video frame.
       ctx.setTextDrawingMode(.clip)
-      ctx.textPosition = CGPoint(x: pad, y: 11.5)
+      ctx.textPosition = CGPoint(x: pad, y: 13)
       CTLineDraw(letters(Style.color(fill)), ctx)
       ctx.setBlendMode(.sourceAtop)
       if artist == .pencil {
