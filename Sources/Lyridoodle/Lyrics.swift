@@ -4,6 +4,7 @@ struct Recording: Sendable, Equatable {
   var title: String
   var artist: String
   var duration: Double
+  var genre = ""
   static func normalized(_ value: String) -> String {
     value.folding(
       options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive],
@@ -49,7 +50,7 @@ struct Recording: Sendable, Equatable {
     return ours.first == theirs.first && !ours.isEmpty
   }
   var paletteIndex: Int {
-    (title + artist).utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 } % 6
+    (title + artist).utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 } % Style.colors.count
   }
 }
 

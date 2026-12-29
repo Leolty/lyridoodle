@@ -19,7 +19,12 @@ import AppKit
           set trackArtist to artist of currentItemRef
           set totalSeconds to duration of currentItemRef
           set elapsedTime to player position
-          return {1, trackTitle, trackArtist, totalSeconds, elapsedTime, activeState is playing}
+          set genreTag to ""
+          try
+            set genreTag to genre of currentItemRef
+            if genreTag is missing value then set genreTag to ""
+          end try
+          return {1, trackTitle, trackArtist, totalSeconds, elapsedTime, activeState is playing, genreTag}
         end tell
       end timeout
       """)
@@ -72,7 +77,9 @@ import AppKit
     {
       update?(
         .track(
-          Recording(title: title, artist: artist, duration: length), position: max(0, pos),
+          Recording(
+            title: title, artist: artist, duration: length,
+            genre: reply.atIndex(7)?.stringValue ?? ""), position: max(0, pos),
           playing: playing))
       delay = playing ? 1.25 : 4
     } else {

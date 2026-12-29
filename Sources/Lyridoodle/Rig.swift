@@ -23,6 +23,7 @@ struct Pose {
 
   var ridge = Ridge()
   var still = 0.0
+  var attention = 0.0, paw = 0.0, glance = 0.0, squint = 0.0
 
   static func writer(_ cue: Cue, clock: Double) -> Pose {
     let dog = cue.artist == .pencil
@@ -47,7 +48,7 @@ struct Pose {
     let turn =
       (dog ? ease(t / 0.36) : ease((back - 0.56) / 0.12)) * (1 - ease((back - 0.87) / 0.13))
     let rest = min(1 - ready, ease((back - 0.61) / 0.39))
-    let wait = mix(home, dog ? 53 : 34, rest)
+    let wait = mix(home, dog ? 56 : 39, rest)
     let from = start + (dog ? -39 : 19 - 43 * reach)
     let center = mix(from, wait, back * 0.65 + ease(back) * 0.35)
     let returning = reach * (1 - ease((back - 0.84) / 0.16))
@@ -68,10 +69,12 @@ struct Pose {
   var time: Float { Float(clock.truncatingRemainder(dividingBy: 600)) }
   var blink: Float {
     let t = (clock + (artist == .pencil ? 0 : 1.58)).truncatingRemainder(dividingBy: 6.8)
-    return Float(1 - still)
+    let natural =
+      Float((1 - still) * (1 - squint))
       * Float(
         min(1, ease(abs(t - 2.21) / 0.094), ease(abs(t - 5.72) / 0.082), ease(abs(t - 5.98) / 0.07))
       )
+    return max(natural, Float(attention) * (1 - Float(still)))
   }
 
   // The body is defined in its own coordinates. The camera turns around the
@@ -85,13 +88,14 @@ struct Pose {
     let breath = sin(time * 3.1) * (1 - motion)
     let swing = sin(phase)
     let beat = -cos(2 * phase - 0.6)
-    let bounce = (0.62 + 0.72 * beat) * motion + 0.48 * breath
+    let perk = Float(attention)
+    let bounce = (0.56 + 0.85 * beat) * motion + 0.51 * breath + 0.68 * perk
     let wiggle = rub * sin(time * 17)
     let settle = (1 - up) * (1 - motion) + 1.1 * Float(still)
     let hips = V(
-      dog ? -21 - 5 * hold : -5.5, 13.2 + 0.64 * bounce + 2.8 * rub + 1.35 * wiggle - 1.3 * settle,
+      dog ? -21 - 5 * hold : -5.5, 13.84 + 0.64 * bounce + 2.8 * rub + 1.35 * wiggle - 1.3 * settle,
       1.9 * wiggle)
-    let chest = V(dog ? 15 + 5 * hold : 9, 14.2 + bounce - 1.2 * settle, 0)
+    let chest = V(dog ? 15 + 5 * hold : 9, 14.55 + bounce - 1.2 * settle, 0)
     let middle = (hips + chest) * 0.5 + V(0, -1.3 + 0.75 * motion * sin(phase * 2 - 1.3), 0)
     var parts = [Bone]()
     parts.reserveCapacity(26)
@@ -113,8 +117,12 @@ struct Pose {
         let step = sin(v * Float.pi)
         let fore: Float = i == 0 ? -1 : 1
         var foot = V(
-          root.x + side * 2.4 + fore * 0.6 + reach * run * motion,
-          2.85 + 3.85 * step * motion, side * 4.95)
+          root.x + side * 2.83 + fore * 0.6 + reach * run * motion,
+          2.85 + 3.28 * step * motion, side * 4.95)
+        if i == 1 && side > 0 {
+          let lift = Float(paw)
+          foot += V(4.4 * lift, lift * (6.1 + 1.05 * sin(time * 14)), lift * 0.53)
+        }
         let x = center + size * Double(foot.x * cos(yaw) - foot.z * sin(yaw))
         foot.y += Float(min(6.5, max(-6.5, (ridge.rise(at: x) - ridge.rise(at: center)) / size)))
         let shoulder = root + V(side * 0.5, -0.3, side * 4.65)
@@ -124,23 +132,28 @@ struct Pose {
         link(foot, 2.8, foot + V(2.1, -0.25 + step * run * motion, 0), 2.45)
       }
     }
-    link(hips, 8.75, middle, 7.35)
-    link(middle, 7.35, chest, 8.45)
+    link(hips, 8.34, middle, 7.35)
+    link(middle, 7.35, chest, 8.23)
     let head: V
     let nose: V
     if dog {
+      let dip = 4.6 * sin(yaw) * (1 - up)
       nose = V(
-        39 + 5 * hold, 23.1 - 10 * Float(still) + 13.5 * up + (1 - up) * (bounce * 0.85 + breath), 0
+        39 + 5 * hold,
+        23.1 - dip - 10 * Float(still) + 13.5 * up + (1 - up) * (bounce * 0.85 + breath), 0
       )
-      let pitch = 0.14 + 0.445 * up + 0.07 * hold - 0.042 * bounce + 0.045 * breath
-      head = nose - V(17.6 * cos(pitch), 17.6 * sin(pitch), 0)
+      let pitch =
+        0.14 - 0.061 * dip - 0.12 * Float(still) + 0.527 * up + 0.07 * hold - 0.042 * bounce + 0.045
+        * breath + 0.084 * perk
+      head = nose - V(17.05 * cos(pitch), 17.05 * sin(pitch), 0)
     } else {
       head = V(
         12 + rub * 0.6,
-        21.1 - 6 * Float(still) + 0.52 * bounce + 1.6 * up + 4.1 * rub + 0.55 * breath, 0)
+        21.1 - 6 * Float(still) + 0.50 * bounce - 0.6 * up + 4.1 * rub + 0.55 * breath + 0.76
+          * perk, 0)
       nose = V(24, head.y + (2.95 + 0.7 * sin(time * 2.1)) * (1 - rub) + (37.7 - head.y) * rub, 0)
     }
-    link(chest, 7.95, head, dog ? 11.85 : 10.8)
+    link(chest, 7.95, head, dog ? 12.1 : 11.15)
     link(head, dog ? 9.55 : 8.65, nose, dog ? 3.4 : 2.3)
     // Seven tail joints. The tip is a boundary condition for both tools.
     let a: V
@@ -149,16 +162,18 @@ struct Pose {
     if dog {
       end = V(
         -39 - 5 * hold + (1 - rub) * (1.65 * sin(time * 5.3) + motion * 1.55 * swing),
-        25.4 + 9.6 * rub + (1 - rub) * (1.5 * sin(time * 5.3) + 1.85 * motion * sin(phase - 1.2)), 0
+        25.4 - 5 * Float(still) + 9.6 * rub + (1 - rub)
+          * (1.5 * sin(time * 5.3) + 1.85 * motion * sin(phase - 1.2) + 3.5 * perk * sin(time * 16)),
+        0
       )
       a = hips + V(-13, -1.6 + wiggle * 1.25, 0)
       b = end + V(0.8 - 2.1 * wiggle, -11, 0)
     } else {
       end = V(
         -19 - 4 * hold + (1 - up) * (-3 + 2.5 * sin(time * 2.7)),
-        32.9 - 10 * Float(still) + 5.85 * up - 4 * rub, 0)
-      a = hips + V(-16, -3.4, 0)
-      b = end + V(-12 - 2 * hold - motion * 2 * swing, -12 + 1.8 * breath, 0)
+        37.6 - 7.0 * Float(still) + 1.15 * up - 9 * rub, 0)
+      a = hips + V(-18, -2.4, 0)
+      b = end + V(-14 - 2 * hold - motion * 2 * swing, -12 + 1.8 * breath, 0)
     }
     func curve(_ u: Float) -> V {
       let v: Float = 1 - u
@@ -167,19 +182,24 @@ struct Pose {
       return p + q
     }
     let radii: [Float] =
-      dog ? [7.8, 7, 6, 5.5, 5.3, 5.15, 5.12, 5] : [5.6, 7.6, 9.5, 10.0, 9.65, 8.2, 5.05, 1.25]
+      dog ? [7.8, 7, 6, 5.5, 5.3, 5.15, 5.12, 5] : [5.1, 6.7, 9.05, 10.1, 9.1, 7.1, 4.2, 1.25]
     for i in 0..<7 { link(curve(Float(i) / 7), radii[i], curve(Float(i + 1) / 7), radii[i + 1]) }
     for side: Float in [-1, 1] {
       if dog {
-        let base = head + V(-5.6, 3.2, side * 7.8)
+        let base = head + V(-5.6, 3.2, side * 8.1)
+        let tuck = Float(still) * 4
         let droop = V(
-          -4.5 - motion * (2.45 + 2.1 * sin(phase - 0.45)) - hold * 2,
-          -11.7 + motion * (1.5 + 1.7 * sin(2 * phase - 1.8)), side * 2.5)
-        link(base, 4.7, base + droop, 6.95)
+          -4.5 - tuck - perk * 5.1 - motion * (2.45 + 2.1 * sin(phase - 0.45)) - hold * 2,
+          -11.7 + tuck + perk * (6.2 + 1.7 * sin(time * 12 + side)) + motion
+            * (1.5 + 1.7 * sin(2 * phase - 1.8)), side * 2.5)
+        link(base, 4.36, base + droop, 6.64)
       } else {
-        let base = head + V(side * 5.4 - 2.5, 6.65, side * 1.75)
-        let rotation = side * 0.9 * sin(time * 3) + rub * 1.5
-        link(base, 5.24, base + V(-2.6 + rotation - 4 * rub, 8.7 - 4.1 * rub, side), 1.0)
+        let base = head + V(side * 5.15 - 2.4, 6.15, side * 3.71)
+        let rotation =
+          side * 0.9 * sin(time * 3) + rub * 1.5 + perk * (3.4 * side + 0.97 * sin(time * 13))
+        link(
+          base, 5.24, base + V(-2.6 + rotation - 4 * rub, 8.32 - 4.1 * rub - 0.65 * perk, side),
+          0.84)
       }
     }
     return parts

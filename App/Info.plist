@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleExecutable</key>
 	<string>Lyridoodle</string>
+	<key>CFBundleIconFile</key>
+	<string>Lyridoodle.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.leoii22.Lyridoodle</string>
 	<key>CFBundleName</key>
@@ -19,7 +21,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Lyridoodle reads the current song, artist, duration and playback position to follow the words. Only the title and artist are sent to LRCLIB.</string>
+	<string>Lyridoodle reads the current song, artist, genre, duration and playback position to follow the words. Only the title and artist are sent to LRCLIB.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

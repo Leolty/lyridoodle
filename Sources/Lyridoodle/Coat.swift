@@ -27,7 +27,12 @@ extension Painter {
     Field sampleAt(float3 p,constant Bone *b,bool dog) {
         Field f;
         float3 h=p-b[14].b.xyz;
-        f.body=join(rod(p,b[12]),rod(p,b[13]),2.8);
+        // Bury the bone joints under a continuous curved back.
+        float t=saturate((p.x-b[12].a.x)/(b[13].b.x-b[12].a.x));
+        float3 spine=p;
+        float arch=4.0*t*(1-t);
+        spine.y+=arch*(mix(b[12].a.y,b[13].b.y,0.5)-b[12].b.y)*0.67;
+        f.body=stroke(spine,b[12].a,b[13].b)+arch*(dog?0.92:-0.32);
         f.leg=50;
         if(p.y<29){
             for(int i=0;i<12;i+=3) {
@@ -36,19 +41,19 @@ extension Painter {
                 f.leg=min(f.leg,join(leg,rod(p,b[i+2]),1.25));
             }
         }
-        f.body=join(f.body,f.leg,2.8);
+        f.body=join(f.body,f.leg,2.64);
         f.head=ball(p,b[14].b);
         float neck=stroke(p,b[14].a,float4(b[14].b.xyz,8.15));
-        f.body=join(f.body,neck,3.8);
+        f.body=join(f.body,neck,5.0);
         float3 cheek=b[14].b.xyz+float3(2.8,-2.05,0.0);
-        f.head=join(f.head,stroke(p,float4(cheek,dog?9.3:8.35),
-                  float4(b[15].b.xyz,dog?3.0:2.0)),2.55);
+        f.head=join(f.head,stroke(p,float4(cheek,dog?9.25:8.5),
+                  float4(b[15].b.xyz,dog?2.85:1.85)),2.55);
         if(!dog) {
             float3 q=h;q.z=abs(q.z);
-            f.head=join(f.head,stroke(q,float4(-4,-2,3.0,6.45),float4(-12.6,-2.1,4,0.6)),1.9);
+            f.head=join(f.head,stroke(q,float4(-4,-2,3.0,6.45),float4(-12.35,-2.2,4,0.8)),2.45);
         }
         f.tip=ball(p,b[15].b);
-        f.ear=40;
+        f.ear=120;
         for(int i=23;i<25;i++) {
             Bone e=b[i];
             if(dog){
@@ -74,45 +79,57 @@ extension Painter {
         return f;
     }
     float shape(Field f, bool dog){
-        float trunk=join(f.body,f.tail,dog?3.2:2.2);
+        float trunk=join(f.body,f.tail,dog?4.8:1.65);
         float face=join(f.head,f.ear,dog?0.38:1.28);
         return min(join(trunk,face,1.85),f.tip);
     }
     float field(float3 p,constant Bone *b,bool dog) {return shape(sampleAt(p,b,dog),dog);}
-    constant float3 cocoa=float3(0.215,0.064,0.025);
-    constant float3 cream=float3(1.0,0.924,0.759);
-    constant float3 amber=float3(1,0.718,0.151);
-    constant float3 russet=float3(0.70,0.285,0.117);
-    constant float3 copper=float3(1.0,0.497,0.113);
+    constant float3 cocoa=float3(0.147,0.065,0.053);
+    constant float3 cream=float3(1.0,0.901,0.754);
+    constant float3 amber=float3(0.996,0.676,0.191);
+    constant float3 russet=float3(0.714,0.338,0.171);
+    constant float3 copper=float3(0.978,0.477,0.179);
 
-    float3 expression(float3 base, float2 h, float2 m, float open, float hold, bool dog, float aa, float3 paint) {
+    float3 expression(float3 base, float2 h, float2 m, float open, float hold, bool dog, float aa, float4 paint) {
         // A warm iris with a crescent of sclera and two reflected lights.
         float2 q=h-(dog?float2(3.05,2.39):float2(2.54,1.04));
-        float radius=dog?5.05:4.62;
-        float smile=0.12*q.x*q.x;
-        float lid=abs(q.y+smile-0.28)-0.63;
-        float2 e=q/float2(1.0,0.035+0.99*open);
+        float radius=dog?4.68:4.3;
+        float lid=abs(q.y+0.132*q.x*q.x-0.54)-0.54;
+        // The upper and lower lids travel over the eye without squashing its reflections.
+        float2 e=q;
+        float closing=1.-open;
+        float lidCurve=q.y+closing*(.107*q.x*q.x-.74);
+        float eyelid=soft(abs(lidCurve)+.115*q.x*q.x*closing-radius*open,aa);
         float r=length(e);
-        float2 g=e-float2(0.67,0.87);
-        float3 brown=mix(float3(0.58,0.223,0.068),float3(0.15,0.035,0.01),smoothstep(-radius,0.1,g.y));
-        float3 eye=mix(cream,brown,soft(length(g)-radius*0.84,aa));
-        eye=mix(eye,cocoa,soft(radius-0.66-r,aa));
-        eye=mix(eye,paint,soft(length(g-float2(-1.65,1.25))-1.31,aa));
-        eye=mix(eye,float3(1.0),soft(length(g-float2(1.75,2.1))-0.56,aa));
-        float roundEye=soft(r-radius,aa);
+        float2 g=(e-float2(0.41-1.14*paint.w,0.52+0.36*paint.w))/radius;
+        float d=length(g);
+        float3 iris=mix(float3(0.122,0.057,0.044),float3(0.69,0.336,0.119),
+             smoothstep(0.44,0.85,d)*saturate(-g.y+0.3));
+        iris*=1-0.53*smoothstep(0.77,0.95,d);
+        float3 eye=mix(float3(0.91,0.817,0.67),iris,soft(d-0.94,aa/radius));
+        eye=mix(eye,float3(0.056,0.028,0.032),soft(d-0.638,aa/radius));
+        float haze=exp(-5.0*(g.y-0.51)*(g.y-0.51))*soft(d-0.81,0.15);
+        eye+=float3(0.117,0.152,0.192)*haze;
+        eye=mix(eye,cocoa,soft(radius-0.39-r,aa*0.91));
+        eye+=0.51*paint.rgb*soft(length(g-float2(-0.28,0.35))-0.266,aa/radius*2.0);
+        eye=mix(eye,float3(1.0),soft(length(g-float2(-0.29,0.411))-0.19,aa/radius));
+        eye+=0.86*soft(length(g-float2(0.33,-0.32))-0.08,aa/radius);
+        float roundEye=soft(r-radius,aa)*eyelid;
         float squint=soft(lid,aa)*soft(abs(q.x)-3.35,aa);
-        base=mix(base,cocoa,squint*(1-smoothstep(0.10,0.5,open)));
+        base*=1-0.36*exp(-0.5*max(r-radius,0.0))*open*eyelid;
+        base=mix(base,cocoa,squint*(1-smoothstep(0.13,0.48,open)));
         base=mix(base,eye,roundEye*smoothstep(0.08,0.38,open));
 
-        float hw=dog?2.9:2.34;
-        float hh=dog?1.65+1.02*hold:0.69;
+        float hw=dog?2.66:2.30;
+        float hh=dog?0.89+1.5*hold:0.48;
         m.y-=0.13*m.x*m.x;
         float mouth=(length(m/float2(hw,hh))-1.0)*hh;
-        float3 color=mix(cocoa,float3(1.0,0.415,0.323),dog?soft(length((m+float2(0,hh*0.53))*float2(0.72,1.3))-1.05,aa):0.0);
+        float3 color=mix(cocoa,float3(1.0,0.395,0.351),dog?soft(length((m+float2(0,hh*0.53))*float2(0.72,1.3))-1.05,aa):0.0);
         return mix(base,color,soft(mouth,aa));
     }
 
-    fragment float4 draw(float4 pixel [[position]],constant float4 &info [[buffer(0)]],
+    struct Hit {float4 rgba [[color(0)]]; float4 fibers [[color(1)]];};
+    fragment Hit draw(float4 pixel [[position]],constant float4 &info [[buffer(0)]],
                          constant Bone *b [[buffer(1)]],constant float4 &face [[buffer(2)]],
                          constant float4 &paint [[buffer(3)]]) {
         bool dog=info.x>0;
@@ -129,7 +146,7 @@ extension Painter {
             }
         }
         float range=18.0+42*abs(face.y);
-    float nearest=99,z=range;
+        float nearest=99,z=range;
         float3 p=origin;
         for(int i=0;i<48;i++) {
             float3 pos=origin+ray*z;
@@ -139,10 +156,10 @@ extension Painter {
             z-=max(d*0.94,0.048);
             if(z < -range)break;
         }
-        float outline=soft(nearest-1.08,aa);
+
         float coverage=nearest<0.025 ? 1.0 : soft(nearest-0.42*px,px*0.58);
-        float4 result=float4(cocoa*outline,outline+(1-outline)*ground);
-        if(coverage<0.001)return result;
+        float4 result=float4(0,0,0,ground);
+        if(coverage<0.001)return {result,float4(0)};
         float3 dx=float3(0.12,0,0);
         float3 normal=normalize(float3(field(p+dx,b,dog)-field(p-dx,b,dog),
                                        field(p+dx.yxz,b,dog)-field(p-dx.yxz,b,dog),
@@ -154,75 +171,98 @@ extension Painter {
         float2 forward=normalize(b[15].b.xy-b[14].b.xy);
         float2 local=rotateIn(h.xy,forward);
         float3 coat=dog?amber:copper;
-        float3 wood=mix(amber,float3(1,0.57,0.048),smoothstep(0.22,0.75,-n.y)*0.55);
-        float ridge=sin(0.62*p.x)*0.83+0.44*cos(1.24*p.x);
+        float3 wood=amber;
         float rootX=b[12].a.x;
-        float arch=p.y+ridge+0.012*pow(abs(p.x-rootX),1.5);
-        float3 body=dog?mix(wood,russet,smoothstep(16.55,17.15,arch)):copper;
-        float bib=p.x-b[13].b.x-2.45+0.028*(p.y-13)*(p.y-13)+0.48*sin(1.2*p.y);
-        body=mix(body,cream,smoothstep(-0.4,0.4,bib));
-        if(!dog) body=mix(body,cream,soft(p.y-8.9+0.035*p.x*p.x,0.4));
-        float socks=soft(f.leg-f.body-0.42,0.4)*soft(p.y-6.22+0.45*ridge,0.48);
-        body=mix(body,float3(0.52,0.209,0.105),socks);
+        float back=0.032*pow(abs(p.x-0.5*(rootX+b[13].b.x)),1.7);
+        float3 body=dog?mix(wood,russet,smoothstep(15.2,20.8,p.y+back)):copper;
+        float bib=p.x-b[13].b.x+0.022*(p.y-13)*(p.y-13);
+        body=mix(body,cream,smoothstep(-1.8,2.6,bib));
+        if(!dog) body=mix(body,cream,soft(p.y-8.9+0.035*p.x*p.x,1.15));
+        float socks=soft(f.leg-f.body-0.38,0.48)*soft(p.y-6.85,1.56);
+        body=mix(body,float3(0.456,0.18,0.089),socks);
         float3 tail=coat;
         float gloss=0;
-        bool ear=f.ear < min(f.head,f.body);
+        bool ear=f.ear < min(f.tail,min(f.head,f.body));
         bool head=f.head < min(f.body,f.tail);
         bool tip=f.tip<0.1;
         if(p.x < rootX+2.0 && !head) {
             float2 q=p.xy-b[22].b.xy;
             if(dog) {
                 float along=dot(q,normalize(b[22].b.xy-b[21].a.xy));
-                tail=mix(amber,russet,smoothstep(-16.0,-14.5,along));
+                tail=mix(amber,russet,smoothstep(-18.0,-11.5,along));
                 if(along > -8.2) {
-                    float metal=0.83+0.095*sin(q.x*1.35)+0.10*n.z;
-                    tail=mix(float3(metal,metal*0.952,metal*0.93),float3(1.0,0.435,0.543),smoothstep(-2.48,-2.05,along));
+                    float metal=0.73+0.17*sin(q.x*1.31)+0.115*n.z;
+                    metal+=.10*sin(along*4.7);
+                    tail=mix(float3(metal,metal*0.952,metal*0.93),float3(.98,0.334,0.449),smoothstep(-2.48,-2.05,along));
                     tail*=1-0.41*soft(min(abs(along+2.32),abs(along+8.1))-0.42,aa);
                     gloss=0.39;
                 }
             }else{
-                float v=q.y+0.86*sin(q.x*1.08)+0.025*q.x*q.x;
-                tail=mix(copper,cream,smoothstep(-16.5,-15.95,v));
-                tail=mix(tail,paint.rgb,smoothstep(-8.8,-8.2,v));
-                gloss=0.32*smoothstep(-8.8,-8.2,v);
+                float v=q.y+0.89*sin(q.x*0.53)+0.022*q.x*q.x;
+                float bristles=sin(3.43*q.x-1.65*q.y+.071*q.y*q.y);
+                v+=bristles*.5;
+                tail=mix(copper,cream,smoothstep(-21.8,-14.0,v));
+                tail=mix(tail,paint.rgb*(.92+.08*bristles),smoothstep(-9.7,-7.0,v));
+                gloss=0.48*smoothstep(-9.3,-7.5,v);
             }
             float amount=(1-socks)*(dog?smoothstep(1.5,9.5,rootX-p.x):smoothstep(0.0,7.0,rootX-p.x));
             body=mix(body,tail,amount);
             gloss*=amount;
         }
-        if(head) {
+        if(f.head < 2.1 && p.x>rootX) {
             float boundary=local.y+2.4-0.84*max(local.x-3.0,0.0)+0.014*local.x*local.x;
             if(!dog)boundary=local.y+2.10-0.57*max(local.x-2.5,0.0)+0.014*local.x*local.x;
-            body=mix(cream,dog?russet:copper,smoothstep(-0.26,0.26,boundary));
+            body=mix(body,mix(cream,dog?russet:copper,smoothstep(-.75,.75,boundary)),soft(f.head-f.body,2.6));
             if(dog && local.x>8.0) {
-               body=mix(body,float3(1.0,0.805,0.49),0.54*soft(abs(local.y+0.35)-0.28*(17.4-local.x),aa));
+               body=mix(body,float3(1.0,0.805,0.49),0.18*soft(abs(local.y+0.35)-0.28*(17.4-local.x),aa));
             }
         }
         if(ear) {
             Bone e=rod(p,b[24]) < rod(p,b[23]) ? b[24]:b[23];
             float2 q=p.xy-e.b.xy;
             if(dog){
-                float dip=q.y+1.79+0.83*cos(q.x*1.31);
-                body=mix(amber,russet,smoothstep(-0.3,0.3,dip));
+                float dip=q.y+3.2+0.26*cos(q.x*0.97);
+                body=mix(float3(.91,.56,.24),float3(.44,.167,.093),smoothstep(-3.4,1.54,dip));
             }else{
                 float inner=abs(q.x+q.y*0.29)+0.46*q.y+0.66;
-                body=mix(cream,float3(0.57,0.196,0.065),smoothstep(-0.27,0.3,inner));
+                body=mix(float3(1.0,.715,.54),mix(cocoa,copper,soft(q.y+4.7,3.1)),smoothstep(-1.2,0.52,inner));
             }
         }
         if(tip){body=dog?paint.rgb:cocoa;gloss=0.63;}
-        float ambient=0.87+0.13*smoothstep(-0.55,0.7,light)+0.035*light;
-        float rim=pow(saturate(1-n.z),2.0);
-        float3 color=body*ambient+0.047*rim+0.061*pow(saturate(light),9.0);
-        color*=mix(float3(0.82,0.68,0.59),float3(1.0),smoothstep(-0.97,0.32,n.y));
-        color+=float3(0.055,0.034,0.01)*smoothstep(0.32,0.96,n.y);
-        if(!ear && !head && p.y<5.2 && p.z>0) {
-            for(int j=5;j<=11;j+=6){
-                float2 toe=p.xy-b[j].a.xy;
-                float dist=length(float2((abs(toe.x-1.25)-1.08)*1.9,(toe.y+0.85)));
-                color=mix(color,cocoa,soft(dist-0.84,aa)*0.84);
-            }
+        // Broad warm key, cool sky fill, bounce from the Dock and a
+        // velvet edge light. The visible contour belongs to the material.
+        float lambert=0.5+0.5*light;
+        float facing=saturate(n.z);
+        float velvet=pow(1.0-facing,2.6);
+        float3 color=body*mix(float3(0.52,0.35,0.33),float3(1.11,1.12,1.10),smoothstep(.03,1.05,lambert));
+        float ao=1;
+        if(!ear)ao-=.27*exp(-max(f.ear,0.0)*0.46);
+        if(!head && !ear)ao-=.22*exp(-max(f.head,0.0)*.37);
+        if(!head && !ear && !tip)ao-=.27*soft(p.y-10.5,3.2)*soft(p.z,1.7);
+        color*=ao;
+        float under=smoothstep(0.51,0.96,-n.y);
+        color+=body*under*float3(.175,.105,.08);
+        color+=float3(.255,.288,.32)*velvet*(.39+.65*saturate(n.y+.26));
+        color+=float3(.108,.085,.054)*pow(saturate(dot(n,normalize(float3(.32,.89,.21)))),4.0);
+        color+=gloss*pow(saturate(dot(n,normalize(float3(-0.28,0.49,0.83)))),28.0);
+        if(tip)color+=.37*smoothstep(.92,.99,dot(n,normalize(float3(-.35,.58,.74))));
+        // The shorter hair below the eye shows a little warm skin.
+        if(head && !tip && !ear) {
+            float2 blush=(local-float2(.9,-3.4))*float2(.36,.64);
+            color=mix(color,float3(1.,.44,.346),.41*exp(-dot(blush,blush)));
+            float2 brow=local-(dog?float2(1.24,8.39):float2(1.48,6.52));
+            brow.y+=brow.x*.18;
+            color=mix(color,cream,.74*soft(length(brow*float2(.51,1.2))-.91,.48));
         }
-        color+=gloss*pow(saturate(dot(n,normalize(float3(-0.28,0.49,0.83)))),26.0);
+        float fuzz=gloss>0.07 ? 0 : coverage;
+        float2 comb=float2(-0.75*face.x,-0.52);
+        float strand=dog?1.12:1.65;
+        if(f.leg<0.2 && p.y<10){comb=float2(0.23*face.x,-1);strand=.83;}
+        if(f.tail<f.body && !ear) {
+            comb=float2((dog?-0.25:smoothstep(14.,31.,p.y)*1.84-0.88)*face.x,smoothstep(7.,19.,p.y));
+            strand=dog?.9:2.55;
+        }
+        if(ear) {comb=dog?float2(-0.38*face.x,-1):float2(-0.24*face.x,1);strand=dog?1.6:.94;}
         if(head && !tip && !ear) {
             // Eyes wrap around either cheek. There is only one smile,
             // following the muzzle on the way through a front-facing pose.
@@ -253,16 +293,14 @@ extension Painter {
               float2 projected=rotateIn(sp-pivot,axis);
               smile=mix(float2(smile.x*(face.x>0 ? 1:-1),smile.y),projected,smoothstep(0.18,0.64,face.y));
             }
-            color=expression(color,eyeLocal,smile,face.z,face.w,dog,aa,paint.rgb);
+            float2 toEye=eyeLocal-(dog?float2(3.05,2.39):float2(2.54,1.04));
+            fuzz*=smoothstep(4.75,6.15,length(toEye*float2(1,2-face.z)))*smoothstep(1.2,3.93,length(smile*float2(.82,1.61)));
+            strand=(dog?.89:1.36)*smoothstep(0.0,5.,f.tip);
+            comb=float2(-.85*face.x,local.y*.12);
+            color=expression(color,eyeLocal,smile,face.z,face.w,dog,aa,paint);
         }
-        if(!ear && !tip)color*=1-0.18*exp(-max(f.ear,0.0)*0.78);
-        if(!head && !ear)color*=1-0.14*exp(-max(f.head,0.0)*0.65);
-        color*=1-0.24*soft(p.y-9.3,2.9)*soft(p.z,1.8);
-        float line=soft(n.z-0.31,0.125);
-        if(ear && dog)line=max(line,soft(f.head-0.72,0.43)*0.95);
-        if(!ear && f.ear<1.2 && dog) line=max(line,soft(f.ear-0.56,0.39)*0.94);
-        color=mix(color,cocoa,line*0.79);
-        return mix(result,float4(color,1),coverage);
+        float2 groom = n.xy*1.12+comb*(.62+.65*facing);
+        return {mix(result,float4(color,1),coverage),float4(groom*strand,dot(p,ray),fuzz)};
     }
     """#
 }

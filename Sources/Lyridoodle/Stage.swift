@@ -10,6 +10,10 @@ final class Stage {
   let root = CALayer(), words = CALayer(), lead = CALayer(), other = CALayer()
   let shade = CAGradientLayer()
   let style: Style
+  let touch: Touch
+  let flecks = Flecks()
+  let bubble = Dream()
+  private(set) var departed = false
   private var cache = [Int: Lettering]()
   private func caption(_ index: Int, _ artist: Artist) -> Lettering {
     let key = 2 * index + (artist == .pencil ? 0 : 1)
@@ -28,15 +32,18 @@ final class Stage {
   var lastUpdate = 0.0, lastRest = -1.0, lastX = 0.0
   let origin = Painter.baseline
 
-  init(_ dock: Dock, sheet: Sheet? = nil, style: Style = Style()) throws {
+  init(_ dock: Dock, sheet: Sheet? = nil, style: Style = Style(), phrases: [Phrase] = Phrase.demo)
+    throws
+  {
     self.style = style
+    touch = Touch(in: root, ink: style.ink)
     self.dock = dock
     let scale = Int(dock.screen.backingScaleFactor)
     painter = try Painter(scale: scale)
     painter.paint = Style.rgb(style.ink)
     score =
       sheet.map { Score(width: dock.rect.width, sheet: $0, style: style) }
-      ?? Score(width: dock.rect.width, style: style)
+      ?? Score(width: dock.rect.width, phrases: phrases, style: style)
     let bounds = CGRect(
       x: dock.rect.minX, y: dock.rect.maxY - origin, width: dock.rect.width,
       height: 115 + dock.magnification)
@@ -63,13 +70,14 @@ final class Stage {
     panel.contentView = view
     panel.setFrame(bounds, display: false)
     for actor in [other, lead] {
+      actor.zPosition = actor === lead ? 2 : 1
       actor.contentsScale = CGFloat(scale)
       actor.bounds.size = CGSize(width: Painter.width, height: Painter.height)
       actor.anchorPoint = CGPoint(x: 0.5, y: origin / Double(Painter.height))
-      root.addSublayer(actor)
     }
+    flecks.layer.zPosition = 3
     words.frame = root.bounds
-    root.addSublayer(words)
+    root.sublayers = [words, other, lead, touch.stroke, flecks.layer, bubble.layer]
 
     shade.startPoint = CGPoint(x: 0, y: 0.5)
     shade.endPoint = CGPoint(x: 1, y: 0.5)
@@ -122,7 +130,7 @@ final class Stage {
     return Ridge(x: lastX, height: lift, tile: dock.tile)
   }
 
-  func draw(_ clock: Double, pointer: CGPoint, asleep: Double = 0) {
+  func draw(_ clock: Double, pointer: CGPoint, state: Interlude = .playing) {
     let cue = score.cue(at: clock)
     var writer = Pose.writer(cue, clock: clock)
     var buddy = Pose.partner(cue, score: score, clock: clock)
@@ -131,23 +139,23 @@ final class Stage {
     let afterLast = max(0, clock - line.end)
     let nextStart =
       cue.index + 1 < score.lines.count ? score.lines[cue.index + 1].start : Double.infinity
-    let rest =
+    var rest =
       score.live
       ? max(
-        asleep, ease((before - 0.35) / 0.8),
+        ease((before - 0.35) / 0.8),
         ease((afterLast - 0.2) / 0.66) * ease((nextStart - clock - 0.2) / 0.82)) : 0
     if rest > 0 {
-      writer.stride *= 1 - rest
-      writer.writing *= 1 - rest
-      writer.still = rest
-      buddy.still = rest
-      buddy.stride *= 1 - rest
-      buddy.writing *= 1 - rest
+      let age = before > 0 ? clock : afterLast
+      writer.waitForVerse(rest, elapsed: age, lead: true)
+      buddy.waitForVerse(rest, elapsed: age, lead: false)
       if before > 0 {
         buddy.center = mix(buddy.center, 163, rest)
         buddy.opacity = mix(buddy.opacity, 0.8, rest)
       }
     }
+    writer.react(state, lead: true, width: dock.rect.width)
+    buddy.react(state, lead: false, width: dock.rect.width)
+    if case .stopped(let t) = state { rest = max(rest, ease(t / 0.5)) }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     let ridge = followPointer(pointer, now: CACurrentMediaTime())
@@ -162,19 +170,40 @@ final class Stage {
     }
     place(lead, writer, up)
     place(other, buddy, returning)
-    if asleep > 0 || buddy.stride > 0 || buddy.writing > 0 || buddy.turn > 0 || returning > 0.1
-      || clock - lastRest > 0.08
+    bubble.layer.isHidden = true
+    if writer.still > 0.3 && writer.turn == 0 {
+      bubble.sleep(writer, floor: up + origin, ink: style.ink)
+    }
+    if case .stopped = state {
+      departed = [writer, buddy].allSatisfy {
+        $0.center < -53 || $0.center > dock.rect.width + 53 || $0.opacity < 0.01
+      }
+    }
+    if rest > 0 || buddy.squint > 0 || buddy.stride > 0 || buddy.writing > 0 || buddy.turn > 0
+      || returning > 0.1
+      || abs(buddy.clock - lastRest) > 0.08
     {
       painter.render([(writer, lead), (buddy, other)])
-      lastRest = clock
+      lastRest = buddy.clock
     } else {
       painter.render([(writer, lead)])
     }
     words.opacity = Float(1 - rest)
+    if rest >= 1 {
+      flecks.layer.isHidden = true
+      touch.stroke.isHidden = true
+      CATransaction.commit()
+      return
+    }
     for item in cache.values where !item.root.isHidden { item.root.isHidden = true }
     let after = (cue.index + 1) % score.lines.count
     let next = score.lines[after]
     // Old ink is erased right to left. A new line always has priority.
+    func awayFromPointer(_ x: Double) -> Double {
+      let distance = abs(pointer.x - dock.rect.minX - x)
+      return 1 - 0.94 * fading * (1 - ease((distance - 55) / 93))
+    }
+    flecks.layer.isHidden = true
     var previewDelay = 0.0
     if let i = cue.oldIndex, i != cue.index, i != after, score.lines[i].x > line.right,
       cue.passAge < 4
@@ -184,7 +213,12 @@ final class Stage {
       let conflict = old.line.x < next.right + 10 && old.line.right > next.x
       if conflict { previewDelay = 1.75 }
       let fade = conflict ? 1 - ease((cue.passAge - 1.3) / 0.45) : 1
-      old.root.position.y = origin + 28 + returning
+      if edge > old.line.x && edge < old.line.right {
+        flecks.wipe(
+          buddy, at: edge, height: origin + 40 + returning, time: clock, ink: style.ink,
+          strength: buddy.erase * fade * (1 - rest) * awayFromPointer(edge))
+      }
+      old.root.position.y = origin + 27 + returning
       old.show(
         fill: .infinity, opacity: fade * 0.55 * (1 - ease((cue.passAge - 1.15) / 1.6)), until: edge)
     }
@@ -193,20 +227,25 @@ final class Stage {
       if previous.line.pass == line.pass && cue.time - line.start < 0.65
         && (!cue.wraps || previous.line.x > next.right)
       {
-        previous.root.position.y = origin + 28
+        previous.root.position.y = origin + 27
         previous.show(fill: .infinity, opacity: 1 - ease((cue.time - line.start) / 0.65))
       }
     }
     if (!cue.wraps || next.right + 10 < line.x) && (!score.live || after != 0) {
       let upcoming = caption(after, cue.wraps ? cue.artist.partner : cue.artist)
-      upcoming.root.position.y = origin + 28
+      upcoming.root.position.y = origin + 27
       let arrive = ease((cue.time - line.start - previewDelay) / 0.33)
       let ready = ease((line.end - cue.time) / 0.32)
       upcoming.show(fill: -.infinity, opacity: arrive * (1 - (1 - style.preview) * ready))
     }
     let current = caption(cue.index, cue.artist)
-    current.root.position.y = origin + 28 + up
+    current.root.position.y = origin + 27 + up
     current.show(fill: cue.tip, opacity: 1)
+    let active = cue.time >= line.start && cue.time <= line.end
+    touch.stroke.opacity = Float((1 - rest) * awayFromPointer(cue.tip))
+    touch.draw(
+      x: cue.tip, y: origin + 40 + up, artist: cue.artist, time: clock, hold: cue.lift,
+      room: active ? cue.tip - line.x : 0)
     CATransaction.commit()
   }
 }

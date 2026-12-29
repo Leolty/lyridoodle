@@ -66,10 +66,13 @@ final class Lettering {
     CTLineDraw(letters(Style.color(fill)), ctx)
     if painted {
       // Surface finish is baked once into the glyphs, never per video frame.
+      ctx.setTextDrawingMode(.clip)
+      ctx.textPosition = CGPoint(x: pad, y: 11.5)
+      CTLineDraw(letters(Style.color(fill)), ctx)
       ctx.setBlendMode(.sourceAtop)
       if artist == .pencil {
         var seed: UInt32 = 831
-        ctx.setFillColor(CGColor(gray: 1, alpha: 0.23))
+        ctx.setFillColor(CGColor(gray: 1, alpha: 0.17))
         for _ in 0..<Int(full * style.size / 4) {
           seed = seed &* 1_664_525 &+ 1_013_904_223
           let x = Double(seed % 10007) / 10007 * full

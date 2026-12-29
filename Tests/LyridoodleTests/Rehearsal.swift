@@ -78,3 +78,56 @@ import Testing
     }
   }
 }
+
+@Test func pinnedWhileListening() {
+  let score = Score(width: 1670)
+  for sample in [1.45, 2.84, 11.31, 13.43] {
+    let cue = score.cue(at: sample)
+    for t in stride(from: 0.0, to: 4.01, by: 0.04) {
+      var actor = Pose.writer(cue, clock: sample)
+      actor.react(.paused(t), lead: true, width: 1670)
+      let bones = actor.bones()
+      let point = bones[actor.artist == .pencil ? 15 : 22].end
+      #expect(abs(Double(point.y + point.w) - 40) < 0.001)
+      #expect(abs(Double(point.x) + actor.center - cue.tip) < 0.001)
+      #expect(bones.allSatisfy { max($0.start.y + $0.start.w, $0.end.y + $0.end.w) <= 40.01 })
+    }
+  }
+}
+
+@Test func goodbye() {
+  for artist: Artist in [.pencil, .brush] {
+    for x in [100.0, 790.0, 1422.0] {
+      let original = Pose(artist: artist, center: x, clock: 1.61, travel: 10)
+      var actor = original
+      actor.react(.stopped(1.9), lead: true, width: 1670)
+      #expect(actor.still == 1 && actor.blink == 0 && actor.stride == 0)
+      actor = original
+      actor.react(.stopped(Interlude.exitTime), lead: true, width: 1670)
+      #expect(actor.opacity == 0)
+      #expect(x < 835 ? actor.center < -50 : actor.center > 1720)
+    }
+  }
+}
+
+@Test func curatedLooks() {
+  let track = Recording(title: "Rain in my pocket", artist: "Biscuit", duration: 152, genre: "Jazz")
+  #expect(Style().forSong(track).family == "Novel")
+  #expect(Style.typeface(for: "Indie Folk") == "Journal")
+  #expect(Style.typeface(for: "Punk Rock") == "Poster")
+  #expect(Style.typeface(for: "") == "Rounded")
+  #expect(Style.typeface(for: "Electronic") == "Classic")
+  #expect(!Lookup.search(track).absoluteString.contains("Jazz"))
+  #expect(track.queries.allSatisfy { $0.genre.isEmpty })
+  for name in Style.fonts.dropFirst() {
+    for size in Style.sizes {
+      let chosen = Style(family: name, size: size, ink: Style.colors[4].1, automatic: false)
+      let look = chosen.forSong(track)
+      #expect(look.family == name && look.ink == chosen.ink)
+      for width in [400.0, 830, 1670] {
+        let score = Score(width: width, style: look)
+        #expect(score.lines.allSatisfy { $0.right <= width - Score.margin })
+      }
+    }
+  }
+}

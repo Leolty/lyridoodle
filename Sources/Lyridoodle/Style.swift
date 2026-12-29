@@ -1,39 +1,72 @@
 import AppKit
 
 struct Style: Codable {
-  var family = "SF Rounded"
+  static let fonts = ["By genre", "Rounded", "Classic", "Journal", "Novel", "Poster"]
+  static let sizes = [18.0, 22, 27]
+  static let colors = [
+    ("Lagoon", 0x43D3FF), ("Melon", 0xFF976D), ("Honey", 0xFFDA61),
+    ("Mint", 0x5BE9BA), ("Iris", 0xC3A1FF), ("Peony", 0xFF83AC),
+  ]
+  var family = "By genre"
   var size = 22.0
-  var ink = 0x31CDFF
-  var paper = 0xFFFCF5
-  var outline = 0x141727
-  var weight = 1.5
+  var ink = colors[0].1
   var automatic = true
-  var preview = 0.67
+  var paper: Int { 0xFFFCF5 }
+  var outline: Int { 0x161527 }
+  var weight: Double { size * 0.069 }
+  var preview: Double { 0.7 }
+
+  // Retain the closest equivalent when migrating a look from the prototype.
   static var saved: Style {
     guard let data = UserDefaults.standard.data(forKey: "Lettering"),
-      let s = try? JSONDecoder().decode(Style.self, from: data)
+      var s = try? JSONDecoder().decode(Style.self, from: data)
     else { return Style() }
+    if !fonts.contains(s.family) { s.family = s.family == "System" ? "Classic" : "Rounded" }
+    s.size = sizes.min { abs(s.size - $0) < abs(s.size - $1) } ?? 22
+    func distance(_ x: Int) -> Float {
+      let d = rgb(x) - rgb(s.ink)
+      return (d * d).sum()
+    }
+    s.ink = colors.min { distance($0.1) < distance($1.1) }!.1
     return s
   }
   func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: "Lettering") }
+
+  static func typeface(for genre: String) -> String {
+    let tag = genre.lowercased()
+    func has(_ choices: String...) -> Bool { choices.contains { tag.contains($0) } }
+    if has("jazz", "classical", "orchestral", "blues", "soul", "soundtrack", "古典", "爵士") {
+      return "Novel"
+    }
+    if has("acoustic", "folk", "singer", "songwriter", "country", "indie", "民谣", "民謠") {
+      return "Journal"
+    }
+    if has("rock", "metal", "punk", "hip-hop", "hip hop", "rap", "摇滚", "搖滾") { return "Poster" }
+    if has("ambient", "electronic", "dance", "house", "techno", "电子", "電子") { return "Classic" }
+    return "Rounded"
+  }
+
   func forSong(_ song: Recording?) -> Style {
-    guard automatic, let song else { return self }
     var s = self
-    s.ink = [0x31CDFF, 0xFFAC6B, 0x61EBCA, 0xFF88B3, 0xC5A6FF, 0xFFDC73][song.paletteIndex]
+    if family == "By genre" { s.family = Self.typeface(for: song?.genre ?? "") }
+    if automatic { s.ink = Self.colors[song?.paletteIndex ?? 0].1 }
     return s
   }
+
   var font: NSFont {
     let system = NSFont.systemFont(ofSize: size, weight: .bold)
-    if family == "SF Rounded" {
+    switch family {
+    case "Classic": return system
+    case "Journal": return NSFont(name: "Noteworthy-Bold", size: size) ?? system
+    case "Novel": return NSFont(name: "Georgia-Bold", size: size) ?? system
+    case "Poster": return NSFont(name: "Futura-Bold", size: size) ?? system
+    default:
       return NSFont(
         descriptor: system.fontDescriptor.withDesign(.rounded) ?? system.fontDescriptor, size: size)
         ?? system
     }
-    if family == "System" { return system }
-    return NSFontManager.shared.font(
-      withFamily: family, traits: .boldFontMask, weight: 8, size: size)
-      ?? NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size) ?? system
   }
+
   static func rgb(_ value: Int) -> F4 {
     F4(
       Float((value >> 16) & 255) / 255, Float((value >> 8) & 255) / 255, Float(value & 255) / 255, 1
@@ -43,18 +76,7 @@ struct Style: Codable {
     let v = rgb(value)
     return NSColor(srgbRed: CGFloat(v.x), green: CGFloat(v.y), blue: CGFloat(v.z), alpha: 1)
   }
-  static func hex(_ color: NSColor) -> Int {
-    guard let c = color.usingColorSpace(.sRGB) else { return 0 }
-    return (Int(round(c.redComponent * 255)) << 16) | (Int(round(c.greenComponent * 255)) << 8)
-      | Int(round(c.blueComponent * 255))
-  }
   func edge(for value: Int) -> NSColor {
-    func luminance(_ value: Int) -> Float {
-      let c = Style.rgb(value)
-      return 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-    }
-    let v = luminance(value)
-    if abs(v - luminance(outline)) < 0.35 { return v > 0.52 ? .black : .white }
-    return Style.color(outline)
+    Style.color(outline)
   }
 }

@@ -19,7 +19,7 @@ actor Lookup {
     c.httpAdditionalHeaders = ["User-Agent": "Lyridoodle/0.1 (macOS)"]
     return URLSession(configuration: c)
   }()
-  private var index: Data?
+  private var index: Catalogue?
   private var cache: [(Recording, Sheet)] = []
   static func search(_ r: Recording) -> URL {
     var parts = URLComponents(string: "https://lrclib.net/api/search")!
@@ -52,29 +52,40 @@ actor Lookup {
 
   // AMLL is indexed by ID. Match its public catalogue locally, then request
   // the database's own file name. No Apple Music identifiers leave this Mac.
-  static func files(_ data: Data, for song: Recording) -> [String] {
-    var results = [String]()
-    let title = Recording.normalized(Recording.base(song.title))
-    for line in data.split(separator: 10).reversed() {
-      if Task.isCancelled { break }
-      guard let dict = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-        let fields = dict["metadata"] as? [[Any]], let file = dict["rawLyricFile"] as? String,
-        file.range(of: #"^[a-zA-Z0-9_-]+\.ttml$"#, options: .regularExpression) != nil
-      else { continue }
-      func values(_ key: String) -> [String] {
-        fields.first { $0.first as? String == key }?.last as? [String] ?? []
-      }
-      let names = values("musicName")
-      let artists = values("artists")
-      if names.contains(where: { name in
-        Recording.normalized(Recording.base(name)) == title
-          && artists.contains { song.matches(name, $0) }
-      }) {
-        results.append(file)
-        if results.count == 3 { break }
+  struct Catalogue {
+    private struct Entry {
+      let file: String
+      let artists: [String]
+    }
+    private var titles = [String: [Entry]]()
+
+    init(_ data: Data) {
+      for line in data.split(separator: 10).reversed() {
+        if Task.isCancelled { break }
+        autoreleasepool {
+          guard let dict = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+            let fields = dict["metadata"] as? [[Any]], let file = dict["rawLyricFile"] as? String,
+            file.range(of: #"^[a-zA-Z0-9_-]+\.ttml$"#, options: .regularExpression) != nil
+          else { return }
+          func values(_ key: String) -> [String] {
+            fields.first { $0.first as? String == key }?.last as? [String] ?? []
+          }
+          let entry = Entry(file: file, artists: values("artists"))
+          for key in Set(values("musicName").map({ Recording.normalized(Recording.base($0)) }))
+          where !key.isEmpty {
+            titles[key, default: []].append(entry)
+          }
+        }
       }
     }
-    return results
+
+    func files(for song: Recording) -> [String] {
+      let key = Recording.normalized(Recording.base(song.title))
+      let matches = titles[key] ?? []
+      return matches.lazy.filter { item in
+        item.artists.contains { song.matches(song.title, $0) }
+      }.prefix(3).map(\.file)
+    }
   }
 
   private func get(_ url: URL) async throws -> Data {
@@ -100,9 +111,12 @@ actor Lookup {
     if answer?.detailed != true {
       do {
         if index == nil {
-          index = try await get(URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!)
+          let raw = try await get(URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!)
+          let catalogue = Catalogue(raw)
+          try Task.checkCancellation()
+          index = catalogue
         }
-        let files = Self.files(index ?? Data(), for: song)
+        let files = index?.files(for: song) ?? []
         for file in files {
           guard let data = try? await get(URL(string: Self.repository + "raw-lyrics/" + file)!)
           else {

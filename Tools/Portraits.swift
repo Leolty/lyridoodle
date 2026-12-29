@@ -10,15 +10,21 @@ import Metal
     let cue = score.cue(at: time)
     return other ? .partner(cue, score: score, clock: time) : .writer(cue, clock: time)
   }
-  static func render(_ actors: [Pose], scale: Int, columns: Int, painter: Painter) -> CGImage {
+  static func render(
+    _ actors: [Pose], scale: Int, columns: Int, painter: Painter, transparent: Bool = false
+  ) -> CGImage {
     let w = Painter.width * scale
     let h = Painter.height * scale
     let ctx = CGContext(
       data: nil, width: w * columns, height: h * ((actors.count + columns - 1) / columns),
       bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    ctx.setFillColor(NSColor(srgbRed: 0.978, green: 0.952, blue: 0.921, alpha: 1).cgColor)
-    ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+    if !transparent {
+      ctx.setFillColor(NSColor(srgbRed: 0.978, green: 0.952, blue: 0.921, alpha: 1).cgColor)
+      ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+      ctx.setFillColor(NSColor(srgbRed: 0.109, green: 0.124, blue: 0.19, alpha: 1).cgColor)
+      ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: (ctx.height / h / 2) * h))
+    }
     for (i, actor) in actors.enumerated() {
       let layer = CALayer()
       painter.render([(actor, layer)])
@@ -26,16 +32,7 @@ import Metal
       cmd.commit()
       cmd.waitUntilCompleted()
       let surface = layer.contents as! IOSurface
-      surface.lock(options: .readOnly, seed: nil)
-      let bytes = Data(bytes: surface.baseAddress, count: surface.height * surface.bytesPerRow)
-      surface.unlock(options: .readOnly, seed: nil)
-      let image = CGImage(
-        width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
-        bytesPerRow: surface.bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-        bitmapInfo: [
-          .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue),
-        ], provider: CGDataProvider(data: bytes as CFData)!, decode: nil, shouldInterpolate: true,
-        intent: .defaultIntent)!
+      let image = read(surface)
       ctx.draw(
         image,
         in: CGRect(x: (i % columns) * w, y: ctx.height - (i / columns + 1) * h, width: w, height: h)
@@ -43,11 +40,34 @@ import Metal
     }
     return ctx.makeImage()!
   }
+  static func read(_ surface: IOSurface) -> CGImage {
+    let w = surface.width
+    let h = surface.height
+    surface.lock(options: .readOnly, seed: nil)
+    let bytes = Data(bytes: surface.baseAddress, count: surface.height * surface.bytesPerRow)
+    surface.unlock(options: .readOnly, seed: nil)
+    return CGImage(
+      width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+      bytesPerRow: surface.bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: [
+        .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue),
+      ], provider: CGDataProvider(data: bytes as CFData)!, decode: nil, shouldInterpolate: true,
+      intent: .defaultIntent)!
+
+  }
   static func main() throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.contains("--page") {
+      try Page.render()
+      return
+    }
+    if CommandLine.arguments.contains("--icon") {
+      try Icon.generate()
+      return
+    }
     let folder = URL(fileURLWithPath: "build/portraits")
     let name = CommandLine.arguments.dropFirst().first ?? "study"
-    let scale = 7
+    let scale = 4
     let painter = try Painter(scale: scale)
     let idleDog = Pose(artist: .pencil, center: 0, clock: 1, travel: 0, writing: 0, stride: 0)
     let idleFox = Pose(artist: .brush, center: 0, clock: 1, travel: 0, writing: 0, stride: 0)
@@ -67,10 +87,23 @@ import Metal
     let contact = render(turns, scale: 3, columns: 4, painter: try Painter(scale: 3))
     try NSBitmapImageRep(cgImage: contact).representation(using: .png, properties: [:])!.write(
       to: folder.appendingPathComponent("Turns.png"))
+    func reaction(_ t: Double, _ state: Interlude) -> Pose {
+      var actor = pose(t)
+      actor.react(state, lead: true, width: 1670)
+      return actor
+    }
+    let moments: [Interlude] = [
+      .paused(1.16), .paused(2.08), .stopped(2.05), .stopped(3.71), .stopped(4.81),
+    ]
+    let expressions = render(
+      moments.flatMap { [reaction(2.24, $0), reaction(12.25, $0)] }, scale: scale, columns: 2,
+      painter: painter)
+    try NSBitmapImageRep(cgImage: expressions).representation(using: .png, properties: [:])!.write(
+      to: folder.appendingPathComponent("Acting.png"))
     if CommandLine.arguments.contains("--motion") {
       let size = 4
       let p = try Painter(scale: size)
-      let count = 144
+      let count = 225
       let dest = CGImageDestinationCreateWithURL(
         folder.appendingPathComponent("motion.gif") as CFURL, "com.compuserve.gif" as CFString,
         count, nil)!
@@ -79,9 +112,9 @@ import Metal
       for frame in 0..<count {
         autoreleasepool {
           let t = Double(frame) * 0.04
+          let state: Interlude = t < 2.8 ? .paused(t) : .stopped(t - 2.8)
           let live = [
-            pose(t), pose(10.18 + t), pose(9.65 + t, other: t >= 0.53),
-            pose(20.0 + t, other: t >= 0.53),
+            pose(t), pose(10.18 + t), reaction(2.24, state), reaction(12.25, state),
           ]
           let image = render(live, scale: size, columns: 2, painter: p)
           CGImageDestinationAddImage(

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lyridoodle for Mac</title>
+<meta name="description" content="A pencil dachshund and a paintbrush fox draw the words to your music on the Mac Dock.">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{background:#fffaf2;color:#352743;margin:0;font:17px/1.57 -apple-system,BlinkMacSystemFont,sans-serif}
+header{overflow:hidden;text-align:center;background:radial-gradient(ellipse at 45% 130%,#ffc981 0%,transparent 51%),linear-gradient(175deg,#181635,#3c3273 45%,#996fc0 72%,#ef9b98);color:#fff8ea;position:relative;isolation:isolate;padding:28px 16px 40px;border-radius:0 0 55% 55%/0 0 5% 5%}
+#sky{position:absolute;inset:0;pointer-events:none;z-index:-1}
+#sky i{position:absolute;border-radius:100%;background:#fff1bf}
+#sky .glow{clip-path:polygon(50% 0,62% 39%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 39%);height:21px;width:15px;filter:drop-shadow(0 0 7px gold)}
+nav{max-width:940px;display:flex;align-items:center;justify-content:space-between;margin:0 auto 35px;font-size:14px;font-weight:600}
+nav span{display:flex;align-items:center;gap:7px}
+nav img{width:46px;height:46px}
+a{color:inherit;text-underline-offset:4px}
+h1,h2,button{font-family:ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
+h1{font-size:clamp(50px,10vw,104px);letter-spacing:-.033em;line-height:1;margin:0;font-weight:900}
+h1 em{position:relative;font-style:normal;color:#7fe2ff}
+h1 svg{position:absolute;left:4%;bottom:-4%;width:103%;overflow:visible}
+header p{font-size:clamp(17px,2vw,22px);margin:28px auto 15px;line-height:1.4}
+#stage{width:min(850px,100%);margin:auto}
+#scene{display:block;width:100%;height:auto;position:relative;z-index:1}
+#dock{margin:-1.72% auto 30px;background:#fff2f157;border:1px solid #fffb;padding:1% 1.3%;box-shadow:inset 0 -3px 9px #fff2,0 14px 24px #44204226;display:flex;justify-content:space-around;border-radius:3.6% / 38%}
+#dock svg{width:6%;display:block;filter:drop-shadow(0 1px 2px #40204d58);border-radius:26%}
+button{font-weight:700;font-size:15px;background:#342052e0;color:#fffaf3;border-radius:40px;border:1px solid #fff6;box-shadow:0 3px 6px #55427416;cursor:pointer;padding:10px 21px}
+button:hover{background:#32204d}
+article{max-width:780px;margin:55px auto 65px;display:grid;grid-template-columns:1fr 1fr;gap:24px 56px;padding:0 27px}
+h2{font-size:26px;line-height:1.2;margin:0 0 9px;font-weight:800;letter-spacing:-.03em}
+p{margin:0}
+article p{color:#5a4960}
+footer{border-top:1px solid #30233728;padding-top:23px;margin-top:10px;grid-column:1/-1;font-size:14px;color:#604f66}
+summary{font-weight:650;cursor:pointer}
+details p{margin-top:8px}
+@media(max-width:620px){header{padding:16px 10px 33px}article{grid-template-columns:1fr;margin-top:33px;gap:30px}nav{margin-bottom:43px}header p{max-width:300px;margin:25px auto 20px}#dock{margin-bottom:28px}h1{font-size:15vw}}
+</style>
+<header>
+  <div id="sky" aria-hidden="true"></div>
+  <nav><span><img src="icon.png" alt="">For Mac</span><a href="#about">How it works</a></nav>
+  <h1>Lyri<em>doodle<svg viewBox="0 0 300 18" aria-hidden="true"><path d="M2 15 Q80 -4 222 10 C259 16 288 6 278 3 S252 25 298 10" stroke="#7fe2ff" stroke-width="4" stroke-linecap="round" fill="none"/></svg></em></h1>
+  <p>Two little animals draw your lyrics on the Dock.</p>
+  <div id="stage">
+    <img id="scene" src="still.png" width="1100" height="188" alt="A dachshund writes with his nose. A fox takes the next line with her tail.">
+    <div id="dock" aria-hidden="true"></div>
+  </div>
+  <button id="nap" type="button">Let them nap</button>
+</header>
+<article id="about">
+  <section><h2>Follow the nose</h2>
+  <p>Play a song in Apple Music. A very long pencil with very short legs trots along under each word. On long notes, he stretches to sing along.</p></section>
+  <section><h2>Watch the tail</h2>
+  <p>When the Dock runs out, the fox starts again on the left. Her tail paints the new line while a little pink eraser tidies up the old one.</p></section>
+  <footer>
+    <details><summary>Setup, timing and privacy</summary>
+    <p>Lyridoodle uses macOS 14 or later and a visible Dock along the bottom of your screen. Open Settings from the pencil in the menu bar and turn on Follow Apple Music. The silent rehearsal above uses original words.</p>
+    <p>Only the song title and artist go to LRCLIB. Lyridoodle searches the AMLL catalog on your Mac and requests matching files from GitHub. Genre, song length and playback position stay on your Mac.</p>
+    <p>When only line timing is available, word timing is estimated. Some recordings have no timed lyrics.</p></details>
+  </footer>
+</article>
+<script>
+const sky=document.querySelector('#sky')
+for(let i=0;i<124;i++){
+ const star=document.createElement('i')
+ const x=(i*31.198)%100,y=(i*i*0.773+17)%100
+ if(x>20&&x<80&&y>13&&y<86)continue
+ star.style.cssText='left:'+x+'%;top:'+y+'%;opacity:'+(0.36+i%7*.106)
+ if(i%6===0)star.className='glow'
+ else star.style.height=star.style.width=(1+i%3)+'px'
+ sky.append(star)
+}
+const colors=['63cafa','ff966e','b593fa','65d388','ffce53','5599ff','f66b95','56cccd','f78c68','787de9','ffa6ba','72beed','b887f8','99abca']
+const glyphs=['M8 22q8 7 16 0M11 11v3m10-3v3','M16 8l8 8-8 8-8-8z','M8 11h16m-16 5h16m-16 5h10','M10 23q-9-14 7-14t4 13l-9 3','M16 7v18M7 16h18m-15-6 12 12m0-12L10 22','M6 11l10 8 10-8M6 10h20v13H6z','M14 22V10l9-2v12m-9 2a3 2 0 1 0 0 .1m9-2a3 2 0 1 0 0 .1','M8 21l6-7 5 4 5-9','M17 24C-4 10 15 5 16 13 22 3 34 13 17 24Z','M9 22l14-12-4 13-3-6-7-2 14-5','M8 16q0-15 8 0t8 0q0-15-8 0t-8 0','M16 6v20m-7-5V11m14 12V9','M9 8l16 8-16 8z','M8 10h16m-13 3 1 11h8l1-11M14 7h4']
+document.querySelector('#dock').innerHTML=colors.map((c,i)=>'<svg viewBox="0 0 32 32"><rect width="32" height="32" fill="#'+c+'"/><path d="'+glyphs[i]+'" stroke="white" stroke-width="2.35" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>').join('')
+const scene=document.querySelector('#scene'),button=document.querySelector('#nap'),still=matchMedia('(prefers-reduced-motion: reduce)')
+let asleep=false
+function paint(){
+ scene.src=asleep?(still.matches?'asleep.png':'nap.webp'):(still.matches?'still.png':'demo.webp')
+ scene.alt=asleep?'Both animals are asleep on the Dock.':"A dachshund writes with his nose. A fox takes the next line with her tail."
+ button.textContent=asleep?'Wake them up':'Let them nap'
+}
+button.onclick=()=>{asleep=!asleep;paint()}
+still.onchange=paint
+paint()
+</script>
+</html>

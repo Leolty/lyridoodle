@@ -1,0 +1,51 @@
+# Lyridoodle
+
+A pencil dachshund and a paintbrush fox draw the words to your music on the Mac Dock.
+
+![The dog finds a moon in his shoe while the fox waits on the Dock](docs/still.png)
+
+The dog writes with his nose. On a long note he stretches out and howls. When he runs out of Dock, the fox is waiting at the other end. She paints the next line with her tail while he rubs out the last one with his pink eraser.
+
+[Open the silent rehearsal](docs/index.html) to see them trade places. Try letting them nap.
+
+## Run it locally
+
+You'll need a Metal-capable Mac running macOS 14 or later, Swift 6.1 or later and a Dock that stays visible along the bottom.
+
+```sh
+scripts/build.sh
+open build/Lyridoodle.app
+```
+
+The app starts with a silent rehearsal. Click the pencil in the menu bar, choose **Settings**, then turn on **Follow Apple Music**. Allow Lyridoodle to read Music's current track when macOS asks. You can change that permission in System Settings under Privacy & Security → Automation. This is a locally signed development build.
+
+**By genre** chooses lettering from the genre Music provides. Unknown genres use Rounded. Pick a specific face to keep it across songs. **Per song** picks a repeatable paint color from the title and artist. Choose a swatch for the same paint every time.
+
+The overlay passes clicks through. Bring the pointer close and the words fade around it. Pause to see who looks up. When playback stops, the animals have a short nap, take one last look and walk off.
+
+## Where the words come from
+
+Lyridoodle sends the song title and artist to LRCLIB. It checks recording length locally. When word timing is missing, it searches the public AMLL catalog locally and downloads candidate TTML files from GitHub by their catalog filenames. Genre, playback position and recording length stay on the Mac. The app uses an ephemeral network session and keeps up to six matched lyric sheets in memory.
+
+The pencil menu identifies the timing source. With line timing alone, Lyridoodle estimates how long to spend on each word. Matching and sync can vary by version. If no timed lyrics match, the overlay stays clear.
+
+## Inside
+
+- `Score.swift` measures lines with Core Text and schedules passes across the available width.
+- `Rig.swift` and `Acting.swift` pose the animals around the writing contact. The pause clock runs independently of the lyric clock.
+- `Coat.swift` and `Fleece.swift` shade the continuous surfaces and comb the short fur in Metal. The live app draws two small tiles. Only the local preview page uses exported animation.
+- `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
+- `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
+
+## Check a change
+
+```sh
+scripts/test.sh
+scripts/portraits.sh Characters --motion
+mkdir -p build/check
+open -gn build/Lyridoodle.app --args --inspect "$PWD/build/check" --acting
+```
+
+The portraits go to `build/portraits`. Inspection mode uses the original rehearsal and captures only its own windows on macOS 14.4 or later. The acting sequence pauses, stops and exits. Keep the sample words original in tests, screenshots and web assets.
+
+Regenerate the preview with `scripts/page.sh` and the WebP command-line tools. Open `docs/index.html` directly. To rebuild the icon from the rig, run `scripts/portraits.sh --icon` and then `iconutil -c icns build/Lyridoodle.iconset -o App/Lyridoodle.icns`.

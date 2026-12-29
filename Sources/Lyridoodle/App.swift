@@ -11,18 +11,20 @@ final class App: NSObject, NSApplicationDelegate {
   private var item: NSStatusItem!
   private var toggle: NSMenuItem!
   private var captureTimes: [Double] = []
+  private var inspectActing = false
   private var directory: URL?
   private var nextCheck = 0.0
   private let music = Music()
   private var settings: Settings?
   private var style = Style.saved
   private var following = false
-  private var song: Recording?
+  private var song: Recording? { didSet { settings?.nowPlaying(song) } }
   private var sheet: Sheet?
   private var reading: Task<Void, Never>?
   private var refresh: Task<Void, Never>?
   private var paused: Double?
   private var stopped: Double?
+  private var pauseBegan: Double?
   private var message = "Dock rehearsal" {
     didSet {
       settings?.status.stringValue = message
@@ -42,7 +44,9 @@ final class App: NSObject, NSApplicationDelegate {
     let args = CommandLine.arguments
     if let i = args.firstIndex(of: "--inspect"), i + 1 < args.count {
       directory = URL(fileURLWithPath: args[i + 1])
+      inspectActing = args.contains("--acting")
       captureTimes = [0.55, 2.3, 5.25, 9.92, 10.28, 10.95, 11.66, 12.65, 14.9, 20.7, 21.65]
+      if inspectActing { captureTimes += [23.2, 24.11, 26.52, 27.96, 28.72, 29.46, 31.45, 33.3] }
     }
     hidden = args.contains("--hidden")
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -107,11 +111,14 @@ final class App: NSObject, NSApplicationDelegate {
     settings = prefs
     return prefs
   }
-  @objc private func showSettings() { makeSettings().show(following: following, message: message) }
+  @objc private func showSettings() {
+    makeSettings().show(following: following, message: message, recording: song)
+  }
   private func cancelTrack() {
     reading?.cancel()
     song = nil
     sheet = nil
+    pauseBegan = nil
     paused = nil
     stopped = nil
   }
@@ -132,15 +139,22 @@ final class App: NSObject, NSApplicationDelegate {
       if sheet == nil { cancelTrack() } else { schedule(24) }
     case .track(let track, let position, let playing):
       // Do not start an internet lookup for a previously paused track.
-      if !playing && song == nil {
+      if !playing && (song == nil || (song != track && stopped == nil)) {
+        if song != nil {
+          cancelTrack()
+          configure()
+        }
         message = "Music paused"
         return
       }
+      if !playing && stopped != nil { return }
       let changed = song != track || stopped != nil
       let wasPaused = paused != nil
+      let moved = abs((paused ?? position) - position) > 0.05
       if changed { cancelTrack() }
       if changed || wasPaused || abs((now - start) - position) > 0.17 { start = now - position }
       paused = playing ? nil : position
+      pauseBegan = playing ? nil : (pauseBegan ?? now)
       if changed {
         song = track
         message = "Looking for timed lyrics…"
@@ -168,8 +182,11 @@ final class App: NSObject, NSApplicationDelegate {
         }
       } else if let stage {
         if !playing {
-          timer?.invalidate()
-          stage.draw(position, pointer: NSEvent.mouseLocation)
+          if !wasPaused { schedule(24) }
+          if moved {
+            stage.draw(
+              position, pointer: NSEvent.mouseLocation, state: .paused(now - (pauseBegan ?? now)))
+          }
         } else if wasPaused {
           schedule(48)
         }
@@ -230,7 +247,7 @@ final class App: NSObject, NSApplicationDelegate {
       nextCheck = position + 2
       show.draw(position, pointer: NSEvent.mouseLocation)
       show.panel.orderFrontRegardless()
-      if stopped != nil { schedule(24) } else if paused == nil { schedule(48) }
+      schedule(paused == nil ? 48 : 24)
     } catch {
       NSLog("Cannot start renderer: %@", String(describing: error))
       toggle.title = following ? "Retry lyrics" : "Retry rehearsal"
@@ -244,17 +261,31 @@ final class App: NSObject, NSApplicationDelegate {
     let t = paused ?? max(0, now - start)
     if let stopped {
       let elapsed = now - stopped
-      if elapsed > 4 {
+      if elapsed > Interlude.exitTime || (elapsed > 4 && stage.departed) {
         cancelTrack()
         configure()
         return
       }
-      stage.panel.alphaValue = 1 - ease((elapsed - 3) / 1)
-      stage.draw(t, pointer: NSEvent.mouseLocation, asleep: ease(elapsed / 0.85))
+      stage.draw(t, pointer: NSEvent.mouseLocation, state: .stopped(elapsed))
       return
     }
     let pointer = NSEvent.mouseLocation
-    stage.draw(t, pointer: pointer)
+    if let pauseBegan {
+      let age = now - pauseBegan
+      stage.draw(t, pointer: pointer, state: .paused(age))
+      if age >= Interlude.settleTime { timer?.invalidate() }
+      return
+    }
+    if inspectActing, directory != nil, !following, t >= 22 {
+      let act: Interlude = t < 25 ? .paused(t - 22) : .stopped(t - 25)
+      stage.draw(2.24, pointer: pointer, state: act)
+      if t >= 33.6 {
+        NSApp.terminate(nil)
+        return
+      }
+    } else {
+      stage.draw(t, pointer: pointer)
+    }
     if t >= nextCheck {
       nextCheck = t + 2
       let dock = stage.dock

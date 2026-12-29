@@ -58,7 +58,11 @@ import Testing
     {"metadata":[["musicName",["Cafe + Cake"]],["artists",["Paw & Co"]]],"rawLyricFile":"sample.ttml"}
     {"metadata":[["musicName",["Cafe + Cake"]],["artists",["Paw & Co"]]],"rawLyricFile":"../escape.ttml"}
     """.utf8)
-  #expect(Lookup.files(index, for: song) == ["sample.ttml"])
+  let catalogue = Lookup.Catalogue(index)
+  #expect(catalogue.files(for: song) == ["sample.ttml"])
+  #expect(
+    catalogue.files(for: Recording(title: "Café + Cake", artist: "Different Artist", duration: 210))
+      .isEmpty)
 }
 
 @Test func rehearsalAtEverySize() {
