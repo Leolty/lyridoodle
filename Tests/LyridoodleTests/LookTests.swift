@@ -64,3 +64,11 @@ private let song = Recording(
   #expect(Dock.edge(outside: -1, inside: 864, contains: inside) == 29)
   #expect(Dock.edge(outside: 1728, inside: 864, contains: inside) == 1698)
 }
+
+/// Nobody can come out without a Dock to stand on. The menu says what to change.
+@Test @MainActor func dockThatCannotBeUsed() {
+  #expect(Dock.problem(nil) == nil)
+  #expect(Dock.problem(["orientation": "bottom", "autohide": false]) == nil)
+  #expect(Dock.problem(["orientation": "left"])?.contains("bottom") == true)
+  #expect(Dock.problem(["autohide": true])?.contains("hiding") == true)
+}

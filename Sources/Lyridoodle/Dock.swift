@@ -39,6 +39,17 @@ struct Dock {
     return nil
   }
 
+  /// Why nobody can come out with the Dock as it is set up, or nil.
+  static func problem(_ prefs: [String: Any]?) -> String? {
+    if let side = prefs?["orientation"] as? String, side != "bottom" {
+      return "Move the Dock to the bottom of the screen"
+    }
+    return prefs?["autohide"] as? Bool == true ? "Turn off hiding for the Dock" : nil
+  }
+  static var problem: String? {
+    problem(UserDefaults.standard.persistentDomain(forName: "com.apple.dock"))
+  }
+
   func same(as other: Dock) -> Bool {
     rect == other.rect && screen == other.screen && magnification == other.magnification
       && window == other.window

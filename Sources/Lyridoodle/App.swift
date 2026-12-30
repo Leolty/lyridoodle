@@ -76,7 +76,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     songItem.title = song.map { short($0.title) } ?? "Lyridoodle"
     artistItem.title = song.map { short($0.artist) } ?? ""
     artistItem.isHidden = song?.artist.isEmpty ?? true
-    statusItem.title = status.text
+    let advice = Dock.problem.map { "\($0), so they have a place to stand" }
+    statusItem.title = advice ?? status.text
     toggle.title =
       following
       ? (hidden ? "Show Lyrics" : "Hide Lyrics")
@@ -88,7 +89,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     wardrobe.following = following
     wardrobe.trouble = status == .denied
     wardrobe.status =
-      song.flatMap { conductor.song == nil ? nil : "\($0.title): \(status.text)" } ?? status.text
+      advice ?? song.flatMap { conductor.song == nil ? nil : "\($0.title): \(status.text)" }
+      ?? status.text
     wardrobe.song = status == .rehearsal ? nil : conductor.song
     wardrobe.cover = conductor.cover
   }
