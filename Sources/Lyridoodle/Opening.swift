@@ -23,7 +23,7 @@ struct Opening {
     case none(known: Double)
   }
 
-  static let entering = 0.7, corner = 5.5
+  static let entering = 0.85, corner = 5.5
   let began: Double
   let title: Line
   let wrote: Double
@@ -71,15 +71,16 @@ struct Opening {
     }
   }
 
+  /// Every song begins with a walk to the mark, whatever comes next.
+  static func enter(_ t: Double, from began: Double, to mark: Double) -> Pose {
+    let u = unit((t - began) / 0.7)
+    let x = mix(-40, mark, ease(u))
+    return Pose(
+      artist: .pencil, center: x, clock: t, travel: x + Pose.nib(.pencil),
+      writing: ease((t - began - 0.55) / 0.28), stride: swell(ease(u)), opacity: ease(u / 0.3))
+  }
   func dog(_ t: Double) -> Pose {
-    if t < title.start {
-      let u = unit((t - began) / 0.62)
-      let x = mix(-40, mark, ease(u))
-      return Pose(
-        artist: .pencil, center: x, clock: t, travel: x + Pose.nib(.pencil),
-        writing: ease((t - began - 0.42) / 0.25), stride: swell(ease(u)),
-        opacity: ease(u / 0.3))
-    }
+    if t < title.start { return Self.enter(t, from: began, to: mark) }
     if t < wrote {
       let tip = title.tip(at: t)
       return Pose(
@@ -104,7 +105,8 @@ struct Opening {
   }
 
   func titleAlpha(_ t: Double) -> Double {
-    t < clear ? ease((t - began - 0.1) / 0.3) : 0
+    // By now it is known if there is time for a title at all.
+    t < clear ? ease((t - began - 0.55) / 0.25) : 0
   }
   func artistAlpha(_ t: Double) -> Double {
     ease((t - wrote + 0.15) / 0.3) * (1 - ease((t - trip.leave + 0.1) / 0.24))

@@ -40,6 +40,7 @@ struct Plan {
   let lines: [Showing]
   let opening: Opening?
   private let entrance: (at: Double, seconds: Double)?
+  private let arrival: Double?
 
   static func mark(_ who: Artist, _ score: Score) -> Double { score.home - Pose.nib(who) }
   /// Where to wait, just behind the mark of the other one.
@@ -47,12 +48,16 @@ struct Plan {
     score.home - Score.inset + (who == .pencil ? 52 : 26)
   }
 
-  /// - Parameter covered: Something else is above the first line until then.
+  /// - Parameters:
+  ///   - arrival: The song has just started, without time for a title.
+  ///   - covered: Something else is above the first line until then.
   init(
-    _ score: Score, width: Double, opening: Opening? = nil, covered: Double = -.infinity
+    _ score: Score, width: Double, opening: Opening? = nil, arrival: Double? = nil,
+    covered: Double = -.infinity
   ) {
     self.score = score
     self.opening = opening
+    self.arrival = arrival
     let rows = score.lines
     let count = score.passes.count
     var turns = [Turn]()
@@ -153,7 +158,7 @@ struct Plan {
       let at = early ? ready + 0.9 : begin + min(0.55, max(0, (first - begin) * 0.2))
       entrance = (at, early ? 1.1 : min(0.95, max(0.3, (first - begin) * 0.4)))
     } else {
-      entrance = nil
+      entrance = arrival.map { ($0 + 0.4, 0.9) }
     }
   }
 
@@ -257,8 +262,18 @@ struct Plan {
     let next = turns.indices.first { score.artist($0) == who }.map { turns[$0].start } ?? .infinity
     if leads {
       if let opening, t < opening.ready { return opening.dog(t) }
-      return wait(
-        who, t, spot: Self.mark(who, score), since: opening?.ready ?? -.infinity, next: next)
+      let mark = Self.mark(who, score)
+      if let arrival, t < arrival + 0.7 {
+        var pose = Opening.enter(t, from: arrival, to: mark)
+        // The first word may not wait for him.
+        if next < arrival + 0.7 {
+          pose = Opening.enter(mix(arrival, arrival + 0.83, unit((t - arrival) / max(0.1, next - arrival))),
+            from: arrival, to: mark)
+          pose.clock = t
+        }
+        return pose
+      }
+      return wait(who, t, spot: mark, since: opening?.ready ?? arrival ?? -.infinity, next: next)
     }
     let seat = Self.seat(who, score)
     if let entrance {

@@ -37,11 +37,22 @@ import AppKit
   /// Something in the menu or in Settings has to change.
   var changed: (() -> Void)?
 
-  private(set) var status = Status.resting { didSet { if status != oldValue { changed?() } } }
-  private(set) var song: Recording? { didSet { if song != oldValue { changed?() } } }
-  private(set) var cover: Pigment? { didSet { if cover != oldValue { changed?() } } }
+  private(set) var status = Status.resting { didSet { if status != oldValue { note() } } }
+  private(set) var song: Recording? { didSet { if song != oldValue { note() } } }
+  private(set) var cover: Pigment? { didSet { if cover != oldValue { note() } } }
   /// What Music shows, even while it is paused and nothing is on the Dock.
-  private(set) var resting: Recording? { didSet { if resting != oldValue { changed?() } } }
+  private(set) var resting: Recording? { didSet { if resting != oldValue { note() } } }
+
+  private var noted = false
+  /// Once for everything that changes together.
+  private func note() {
+    guard !noted else { return }
+    noted = true
+    DispatchQueue.main.async {
+      self.noted = false
+      self.changed?()
+    }
+  }
 
   let music = Music()
   private let find: Finder
@@ -211,7 +222,8 @@ import AppKit
     clock.reset(at: time, position: position)
     song = track
     let t = now
-    if t < 3.2 { began = t } else { joined = t }
+    // The last song leaves the Dock first. Nobody is there twice.
+    if t < 3.2 { began = prior == nil ? t : t + 0.24 } else { joined = t }
     status = rehearsing ? .rehearsal : .searching
     loadCover()
     if rehearsing {
@@ -381,6 +393,9 @@ import AppKit
       let same: Bool
       switch (prior?.billing, next.billing) {
       case (.stage, .stage), (.corner, .corner), (nil, nil): same = seamless && prior?.track == song
+      case (.stage(let opening), .corner):
+        // Still on his way in. He doesn't notice that there is no title.
+        same = seamless && prior?.track == song && t < opening.began + 0.6
       default: same = false
       }
       next.draw(t, pointer: NSEvent.mouseLocation, state: state(CACurrentMediaTime()))

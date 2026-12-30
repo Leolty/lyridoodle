@@ -84,7 +84,7 @@ final class Stage {
         plan = Plan(score, width: width, opening: opening)
       } else {
         plan = Plan(
-          score, width: width, covered: score.creditFits ? -.infinity : corner?.until ?? -.infinity)
+          score, width: width, arrival: began, covered: score.creditFits ? -.infinity : corner?.until ?? -.infinity)
       }
     } else {
       score = nil
@@ -167,6 +167,16 @@ final class Stage {
     CATransaction.setDisableActions(true)
     host.addSublayer(root)
     let old = prior.root
+    // The words have just been found, somewhere in the middle of the song.
+    if prior.plan == nil, plan != nil, actors.values.contains(where: { !$0.box.isHidden }),
+      prior.actors.values.allSatisfy({ $0.box.isHidden })
+    {
+      let rise = CABasicAnimation(keyPath: "opacity")
+      rise.fromValue = 0
+      rise.toValue = 1
+      rise.duration = 0.3
+      root.add(rise, forKey: "enter")
+    }
     if seamless {
       for actor in prior.actors.values { actor.box.isHidden = true }
       prior.touch.stroke.isHidden = true
