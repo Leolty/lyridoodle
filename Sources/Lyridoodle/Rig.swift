@@ -73,7 +73,7 @@ struct Pose {
   }
 
   // From the middle of the skull to the middle of the nose.
-  static let dogMuzzle: Float = 20.4, foxMuzzle: Float = 12.4
+  static let dogMuzzle: Float = 17.9, foxMuzzle: Float = 14.0
 
   var eraser: Double { center + size * (artist == .pencil ? 39 : 24) }
   var yaw: Float { Float(turn) * .pi }

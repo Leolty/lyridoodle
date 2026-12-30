@@ -37,7 +37,7 @@ The pencil menu identifies the timing source. When a search takes a moment, the 
 - `Playback.swift` reconciles Music position samples and chooses when to switch timing sources.
 - `Settings.swift` and `Twilight.swift` embed a second stage in the settings window.
 - `Rig.swift` and `Acting.swift` put the writing tip on the current word. `Puppet.swift` poses the skeleton, face and paws around that point. The pause clock runs independently of the lyric clock.
-- `Form.swift` defines the 3D surfaces. `Coat.swift` shades the lacquer, wood, fur, glass eyes and wet paint in Metal. `Painter.swift` shares the compiled shaders between the Dock and Settings. The live app draws two small tiles. The preview page uses exported animation.
+- `Form.swift` sculpts the 3D characters, including the inset eyes and moving jaws. `Coat.swift` uses cel shading in Metal for a warm, illustrated finish. `Painter.swift` shares the compiled shaders between the Dock and Settings. The live app draws two small tiles. The preview page uses exported animation.
 - `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
 - `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
 

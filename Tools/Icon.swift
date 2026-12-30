@@ -4,7 +4,7 @@ import Metal
 
 // A close-up from the same rig, under a loop of the default ink.
 @MainActor enum Icon {
-  static func draw(_ dog: CGImage, size: Int) -> CGImage {
+  static func draw(_ dog: CGImage, tip: CGPoint, size: Int) -> CGImage {
     let ctx = CGContext(
       data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -40,25 +40,28 @@ import Metal
     }
     star(228, 626, 42)
     star(723, 834, 32)
-    star(839, 322, 44)
-    ctx.move(to: CGPoint(x: 206, y: 711))
+    star(800, 636, 37)
+    let end = CGPoint(x: 570, y: 564)
+    let scale = 18.0
+    ctx.draw(
+      dog,
+      in: CGRect(
+        x: end.x - tip.x * scale, y: end.y - tip.y * scale, width: Double(Painter.width) * scale,
+        height: Double(Painter.height) * scale))
+    ctx.move(to: CGPoint(x: 220, y: 711))
     ctx.addCurve(
-      to: CGPoint(x: 450, y: 765), control1: CGPoint(x: 316, y: 822),
-      control2: CGPoint(x: 532, y: 876))
+      to: CGPoint(x: 436, y: 765), control1: CGPoint(x: 331, y: 819),
+      control2: CGPoint(x: 507, y: 865))
     ctx.addCurve(
-      to: CGPoint(x: 404, y: 699), control1: CGPoint(x: 354, y: 621),
-      control2: CGPoint(x: 245, y: 678))
+      to: CGPoint(x: 410, y: 698), control1: CGPoint(x: 340, y: 636),
+      control2: CGPoint(x: 271, y: 646))
     ctx.addCurve(
-      to: CGPoint(x: 750, y: 634), control1: CGPoint(x: 523, y: 711),
-      control2: CGPoint(x: 660, y: 845))
+      to: end, control1: CGPoint(x: 536, y: 744),
+      control2: CGPoint(x: 630, y: 758))
     ctx.setLineWidth(23)
     ctx.setLineCap(.round)
     ctx.setStrokeColor(Style.color(0x52D7FF).cgColor)
     ctx.strokePath()
-    let scale = 20.0
-    ctx.draw(
-      dog,
-      in: CGRect(x: 750 - 95 * scale, y: 634 - 49 * scale, width: 112 * scale, height: 58 * scale))
     ctx.setLineWidth(8)
     ctx.addPath(path)
     ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.27))
@@ -68,14 +71,21 @@ import Metal
   static func generate() throws {
     let folder = URL(fileURLWithPath: "build/Lyridoodle.iconset")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    var actor = Pose(artist: .pencil, center: 0, clock: 1.23, travel: 11, writing: 1, stride: 0.15)
-    actor.attention = 0.22
+    var actor = Pose(
+      artist: .pencil, center: 0, clock: 1.2, travel: 11, writing: 0.45, turn: 0.25, stride: 0)
+    actor.attention = 0.4
+    actor.glance = 0.9
+    actor.paw = 1
+    let nose = actor.bones()[15].end
+    let tip = CGPoint(
+      x: Double(Painter.width) / 2 + Double(nose.x * cos(actor.yaw) - nose.z * sin(actor.yaw)),
+      y: Painter.baseline + Double(nose.y + nose.w))
     let source = Portraits.render(
       [actor], scale: 20, columns: 1, painter: try Painter(scale: 20), transparent: true)
     for points in [16, 32, 128, 256, 512] {
       for scale in [1, 2] {
         let name = "icon_\(points)x\(points)" + (scale == 2 ? "@2x" : "") + ".png"
-        let bitmap = NSBitmapImageRep(cgImage: draw(source, size: points * scale))
+        let bitmap = NSBitmapImageRep(cgImage: draw(source, tip: tip, size: points * scale))
         try bitmap.representation(using: .png, properties: [:])!.write(
           to: folder.appendingPathComponent(name))
       }

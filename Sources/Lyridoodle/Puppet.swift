@@ -35,26 +35,26 @@ struct Puppet {
     let wiggle = rub * sin(time * 17)
     // Shoulders and rump take turns, so the long back rolls like a wave.
     let hips = V(
-      mix(-15 - 3.5 * hold - 5 * rub, -13.5, still),
+      mix(-17.4 - 3.5 * hold - 5 * rub, -13.5, still),
       mix(
-        12.1 + 0.8 * motion * sin(2 * phase + 1.1) + 0.3 * breath + 3.4 * rub + 1.2 * wiggle,
+        11.65 + 0.72 * motion * sin(2 * phase + 1.1) + 0.3 * breath + 3.4 * rub + 1.2 * wiggle,
         6.9 + 0.35 * breath, still),
       2.1 * wiggle + 0.9 * motion * sin(phase))
     let chest = V(
       mix(12.5 + 4.5 * hold, 11, still),
       mix(
-        12.9 + 0.8 * motion * beat + 0.45 * breath + 0.9 * perk + 1.5 * up + 1.2 * hold
+        12.8 + 0.85 * motion * beat + 0.45 * breath + 0.9 * perk + 1.5 * up + 1.2 * hold
           - 2.6 * rub, 7.1 + 0.55 * breath, still), -0.7 * motion * sin(phase))
     let middle =
       (hips + chest) * 0.5
-      + V(0, mix(-0.5 - 0.5 * hold + 0.7 * motion * sin(2 * phase - 0.7), 0.3, still), 0)
+      + V(0, mix(-1.2 - 0.35 * hold + 0.7 * motion * sin(2 * phase - 0.7), 0.3, still), 0)
     for (i, root) in [hips, chest].enumerated() {
       for side: Float in [-1, 1] {
         let fore: Float = i == 0 ? -1 : 1
         let (run, step) = stride(side, i, cycle: 36)
         var foot = V(
-          root.x + side * 1.5 + (i == 0 ? -1 : 2.6) + run * motion - 2 * fore * rub,
-          2.85 + 3.7 * step * motion, side * 4.9)
+          root.x + side * 2.54 + (i == 0 ? -1 : 2.6) + run * motion - 2 * fore * rub,
+          2.85 + 3.7 * step * motion, side * 5.3)
         if i == 1 { foot.x += 1.4 * hold }
         if i == 1 && side > 0 { wave(&foot, V(6.4, 7.6, 1.4)) }
         // Flat out: arms ahead as a pillow, back legs like a frog.
@@ -67,55 +67,63 @@ struct Puppet {
         leg(shoulder, 5.0, knee, 3.35, foot, 2.7, curl: step * run / 7 * motion)
       }
     }
-    link(hips, 6.9, middle, 6.35)
-    link(middle, 6.35, chest, 7.2)
+    link(hips, 7.6, middle, 7.18)
+    link(middle, 7.18, chest, 7.75)
 
     // Every few bars he checks that you are still listening.
     let peek = pulse(every: 7.4, at: 4.1, for: 1.25) * motion * (1 - hold) * (1 - rub)
-    let look = front * (0.64 + 0.30 * perk + 0.30 * peek + 0.05 * sin(time * 1.3) + 0.12 * still)
+    // With the pencil planted the cheek can only rotate so far. Lead
+    // a look with the eyes, then bank the head around the fixed nib.
+    let interest = max(perk, 0.82 * peek)
+    let glance = mix(0.59, 0.29 - 0.17 * hold, up) * interest
+    let look = front * (0.77 - 0.082 * up + glance + 0.038 * sin(time * 1.3) - 0.10 * still)
     let dip = 5.2 * sin(pose.yaw) * (1 - up)
     let nose = V(
-      mix(39 + 5 * hold, 31.5, still),
+      mix(39 + 5 * hold, 32.5, still),
       mix(
-        mix(21.8 + 0.8 * motion * beat + 0.7 * breath + 1.4 * perk - dip, 37.4, up),
-        7.6 + 0.3 * breath, still), 0)
+        mix(21.8 + 0.8 * motion * beat + 0.7 * breath + 1.4 * perk - dip, 36.5, up),
+        8.0 + 0.3 * breath, still), 0)
     let pitch = mix(
-      mix(0.08 - 0.05 * dip + 0.10 * perk, 0.54 + 0.10 * hold + 0.035 * motion * beat, up),
+      mix(0.035 - 0.045 * dip + 0.07 * perk, 0.645 + 0.16 * hold + 0.024 * motion * beat, up),
       -0.13 + 0.012 * breath, still)
-    let tilt = front * (0.24 * perk * (1 - up * 0.45) + 0.10 * still + 0.04 * motion * sin(phase))
+    let tilt = front * (0.28 * perk * (1 - up * 0.22) + 0.10 * still + 0.04 * motion * sin(phase))
     let (head, frame) = skull(nose, pitch, look, tilt, reach: Pose.dogMuzzle)
-    link(chest + V(1.5, 0.8, 0), 6.7, head + frame * V(-3.4, -2.4, 0), 6.6)
-    link(head, 10.1, nose + V(0, 0, head.z + Pose.dogMuzzle * frame.forward.z), 2.6)
+    link(chest + V(1.5, 0.8, 0), 7.5, head + frame * V(-4.6, -1.25, 0), 6.6)
+    link(head, 12.0, nose + V(0, 0, head.z + Pose.dogMuzzle * frame.forward.z), 3.5)
 
     // A thin tail with a fat rubber on it. The weight arrives late.
     let wag = (1 - rub) * (1 - still)
     let swing = sin(time * mix(7.5, 15, perk)) * (1 - 0.35 * motion)
     let end = V(
       mix(
-        mix(-28.5 - 3 * hold + 1.5 * motion * sin(phase - 0.9) + 1.6 * perk * swing, -39 - 5 * hold, rub),
+        mix(
+          -31.45 - 3 * hold + 1.5 * motion * sin(phase - 0.9) + 1.6 * perk * swing, -39 - 5 * hold,
+          rub),
         -27, still),
       mix(
-        mix(28.6 + 1.6 * motion * sin(2 * phase - 1.7) + 0.6 * breath + 2.2 * perk, 35.4, rub), 11.4,
+        mix(27.8 + 1.6 * motion * sin(2 * phase - 1.7) + 0.6 * breath + 2.2 * perk, 35.4, rub),
+        11.4,
         still), wag * (2.6 + 2.6 * perk) * swing)
     tail(
       hips + V(-3.5, 1.4, 0),
-      hips + V(mix(-11, -15, still), mix(1.5, -1.5, still) + wiggle, 0),
+      hips + V(mix(-11.7, -15, still), mix(1.5, -1.5, still) + wiggle, 0),
       end + V(mix(0.2 + 0.4 * swing, 5.5, still), mix(-14, -7.5, still), -wag * 2.2 * swing), end,
       [5.0, 4.0, 3.3, 3.0, 2.95, 3.0, 3.1, 4.6])
 
     // Ears hang from the skull and answer every step a little too late.
     let flop = motion * sin(2 * phase - 1.9)
     for side: Float in [-1, 1] {
-      let root = V(-0.9, 6.8, side * 9.3)
+      let root = V(1.15, 7.4, side * 10.8)
       let lifted = max(0, flop) * 0.40 + 0.34 * perk + 0.12 * perk * sin(time * 11 + side)
       let hang =
-        V(0, -1, 0) + frame.side * side * (0.44 + lifted + 0.55 * still)
-        - frame.forward * (0.04 + 0.10 * motion + 0.10 * flop + 0.22 * hold - 0.2 * still)
+        V(0, -1, 0) + frame.side * side * (0.47 + 0.68 * lifted + 0.48 * still)
+        - frame.forward * (-0.04 + 0.06 * motion + 0.09 * flop + 0.09 * hold - 0.15 * still)
       let axis = simd_normalize(frame.local(hang))
       let lag = motion * sin(2 * phase - 2.8)
       ear(
-        root, axis, length: mix(17, 15.4, still), open: V(0.24, 0.12, side),
-        bend: V(-1.2 - 1.4 * lag - hold, 1.2 * perk + 1.1 * lag, side * (-3.4 + 1.6 * lifted)))
+        root, axis, length: mix(19.8, 16.8, still), open: V(0.28, 0.08, side),
+        bend: V(
+          -0.6 - 1.2 * lag - 0.5 * hold, 1.4 * perk + 0.86 * lag, side * (-2.55 + 1.6 * lifted)))
       let base = head + frame * root
       link(base, 2.4, base + frame * (axis * 15), 3)
     }
@@ -124,10 +132,10 @@ struct Puppet {
     let awake = 1 - still
     face = Face(
       pose, frame,
-      // A jaw that opens, a tongue that bounces, and one that forgets itself in sleep.
-      jaw: awake * (0.30 + 0.14 * pant + 0.75 * hold + 0.36 * perk * (1 - hold) - 0.20 * rub),
-      tongue: awake * (0.50 + 0.22 * pant + 0.12 * perk - 0.4 * hold) + 0.52 * still,
-      open: (1.45, -1.45), meet: mix(pose.squint > 0 || hold > 0 ? 0.38 : -0.1, -0.42, still), joy: hold, brows: (0.9 * perk + 0.7 * hold + 0.2 * pant, 0.2 * perk + 0.7 * hold),
+      jaw: awake * (1 - rub)
+        * (0.045 + 0.32 * motion + 0.13 * pant + 0.90 * hold + 0.57 * perk * (1 - hold)),
+      open: (1.4, -1.4), meet: mix(0.08, -0.22, still), joy: hold,
+      brows: (0.65 * perk + 0.4 * hold, 0.22 * perk + 0.4 * hold),
       gaze: V(0.92, 0.42 + 0.3 * up, 0.35), us: max(peek, Float(pose.glance)))
   }
 
@@ -139,12 +147,12 @@ struct Puppet {
     // A straight back and a quiet head. All the rhythm is in her hips.
     let hips = V(
       mix(-7.5 - 1.5 * rub, -6, still),
-      mix(14.9 + 0.9 * motion * beat + 0.25 * breath + 2.2 * rub + 1.1 * hold, 7.0, still),
+      mix(13.7 + 0.9 * motion * beat + 0.25 * breath + 2.2 * rub + 1.1 * hold, 7.0, still),
       1.5 * motion * sin(phase + 0.3))
     let chest = V(
       mix(5.0 + 1.5 * rub, 5, still),
       mix(
-        16.4 + 0.6 * motion * sin(2 * phase - 1.3) + 0.45 * breath + 0.8 * perk + 1.6 * hold
+        15.2 + 0.6 * motion * sin(2 * phase - 1.3) + 0.45 * breath + 0.8 * perk + 1.6 * hold
           + 1.6 * rub, 7.2 + 0.5 * breath, still), -0.8 * motion * sin(phase))
     let middle = (hips + chest) * 0.5 + V(0, mix(0.35, 0.9, still), 0)
     for (i, root) in [hips, chest].enumerated() {
@@ -153,8 +161,8 @@ struct Puppet {
         let (run, step) = stride(side, i, cycle: 32)
         // A fox puts one foot in front of the other, almost on a line.
         var foot = V(
-          root.x + side * 1.3 + (i == 0 ? -0.6 : 1.4) + run * motion,
-          2.6 + 3.9 * step * motion, side * mix(4.0, 2.7, motion))
+          root.x + side * 2.18 + (i == 0 ? -0.6 : 1.4) + run * motion,
+          2.6 + 3.9 * step * motion, side * mix(4.65, 3.55, motion))
         if i == 1 && side > 0 { wave(&foot, V(5.6, 9.2, 1.6)) }
         foot = mix(foot, V(root.x + (i == 0 ? 3 : 5.5), 2.6, side * 4.6), still)
         plant(&foot)
@@ -165,64 +173,68 @@ struct Puppet {
         leg(shoulder, i == 0 ? 4.7 : 3.7, knee, 2.45, foot, 2.05, curl: step * run / 6 * motion)
       }
     }
-    link(hips, 6.0, middle, 5.7)
-    link(middle, 5.7, chest, 6.3)
+    link(hips, 7.3, middle, 6.6)
+    link(middle, 6.6, chest, 7.15)
 
     // She turns to us with a look, and keeps an eye on her own brushwork.
     let peek = pulse(every: 6.3, at: 3.2, for: 1.5) * (1 - rub) * lift * (0.35 + 0.65 * motion)
     let look =
       front
-      * mix(mix(0.80 + 0.22 * perk + 0.36 * peek + 0.05 * sin(time * 1.1), 0.52, rub), 1.02, still)
+      * mix(mix(0.825 + 0.49 * perk + 0.48 * peek + 0.04 * sin(time * 1.1), 0.64, rub), 1.02, still)
     let pitch = mix(
-      mix(0.15 + 0.03 * sin(time * 2.1) + 0.07 * perk + 0.16 * hold, 0.86, rub), -0.13, still)
+      mix(0.018 + 0.03 * sin(time * 2.1) + 0.07 * perk + 0.14 * hold, 1.01, rub), -0.13, still)
     let level =
-      mix(21.4 - 0.9 * up + 0.30 * motion * beat + 0.5 * breath + 0.3 * perk, 11.6 + 0.4 * breath, still)
+      mix(
+        20.1 - 0.92 * up + 0.30 * motion * beat + 0.5 * breath + 0.3 * perk, 10.8 + 0.4 * breath,
+        still)
     let muzzle = Pose.foxMuzzle
     let nose = V(
-      mix(mix(21.5, 24, rub), 15.5, still), mix(level + muzzle * sin(pitch), 37.7, rub), 0)
+      mix(24, 15.5, still), mix(level + muzzle * sin(pitch), 37.7, rub), 0)
     let tilt =
       front * (-0.10 * perk - 0.13 * peek + 0.05 * motion * sin(phase - 0.6) - 0.16 * still)
     let (head, frame) = skull(nose, pitch, look, tilt, reach: muzzle)
-    link(chest + V(1, 1, 0), 5.6, head + frame * V(-3, -2.6, 0), 5.8)
-    link(head, 9.3, nose + V(0, 0, head.z + muzzle * frame.forward.z), 2.3)
+    link(chest + V(1, 1, 0), 5.6, head + frame * V(-3, -1.9, 0), 5.2)
+    link(head, 10.7, nose + V(0, 0, head.z + muzzle * frame.forward.z), 2.3)
 
     // The tail floats, swells and ends in a wet point.
     let sweep = sin(time * 2.4) * (1 - up)
     let rise = V(
-      -19 - 4 * hold + (1 - up) * (-2.5 + 2.2 * sweep) * lift,
+      -19 - 4 * hold + (1 - up) * (-4 + 2.4 * sweep) * lift,
       37.6 + 1.15 * up - 9 * rub - (1 - up) * (1 - rub) * (1 + 0.8 * sweep), 0)
     let end = mix(rise, V(13.5, 4.6, 12.6), still)
     let sway = motion * sin(phase - 1.1)
-    let a = hips + mix(V(-15 - 1.5 * hold, -5 + 1.2 * sway, -2 * sway), V(-19, 1.5, 3), still)
+    let a = hips + mix(V(-18 - 1.5 * hold, -3.1 + 1.2 * sway, -2 * sway), V(-19, 1.5, 3), still)
     let b =
-      end + mix(V(-15.5 - 2 * hold - 1.6 * sway, -11.5 + 1.6 * breath, 2.4 * sway), V(-24, 0.6, 7), still)
+      end
+      + mix(
+        V(-17.2 - 2 * hold - 1.6 * sway, -11.9 + 1.6 * breath, 2.4 * sway), V(-24, 0.6, 7), still)
     let nap = mix(1, 0.70, still)
     tail(
       hips + V(-2, 1.2, 0), a, b, end,
-      [2.7, 5.0 * nap, 8.4 * nap, 10.2 * nap, 9.9 * nap, 7.4 * nap, 4.0, 1.25])
+      [3.3, 5.65 * nap, 8.8 * nap, 10.55 * nap, 10.16 * nap, 7.8 * nap, 4.35, 1.25])
 
     for side: Float in [-1, 1] {
       // Each ear listens on its own.
       let swivel = 0.35 * pulse(every: 5.1, at: side > 0 ? 1.4 : 3.6, for: 0.7) * lift
       let back = 0.9 * rub + 0.55 * still + 0.35 * hold + 0.10 * motion * sin(2 * phase - 1.4)
-      let root = V(-1.8, 5.5, side * 6.4)
+      let root = V(-1.0, 5.1, side * 8.14)
       let axis = simd_normalize(
-        V(-0.14 - 0.42 * back, 1, side * (0.46 + 0.20 * back + 0.10 * perk + 0.12 * swivel)))
-      let length: Float = mix(12.6, 11.6, still)
+        V(-0.16 - 0.42 * back, 1, side * (0.45 + 0.21 * back + 0.16 * perk + 0.12 * swivel)))
+      let length: Float = mix(13.7, 11.9, still)
       ear(
-        root, axis, length: length, open: V(0.92 - swivel, 0, side * (0.40 + swivel)),
+        root, axis, length: length, open: V(0.92 - swivel, 0, side * (0.53 + swivel)),
         bend: V(0.5, 0, -side * 1.3))
       link(head + frame * root, 4.0, head + frame * (root + axis * (length - 0.8)), 0.7)
     }
 
     let hum = max(0, sin(time * 5)) * hold
     face = Face(
-      pose, frame, jaw: lift * (0.40 * hold + 0.10 * hum + 0.30 * perk), tongue: 0,
+      pose, frame, jaw: lift * (0.36 * hold + 0.10 * hum + 0.12 * perk),
       open: (1.32, -1.4),
       meet: mix(0.34 * Float(pose.squint > 0 ? 1 : 0) - 0.1, -0.36, still), joy: 0.38 * hold,
       brows: (0.8 * hold + 0.3 * perk, 0.8 * hold + 0.9 * perk + 0.5 * peek),
       gaze: mix(V(0.75, 0.30, 0.6), V(-0.55, 0.55, 0.75), peek * up), us: Float(pose.glance))
-    face.mood.w = 0.42
+
   }
 
   // MARK: Joints
@@ -265,7 +277,9 @@ struct Puppet {
     link(foot, pad, foot + V(2.1, -0.05 + curl, 0), pad - 0.35)
   }
 
-  private func skull(_ nose: V, _ pitch: Float, _ look: Float, _ tilt: Float, reach: Float) -> (V, Skull) {
+  private func skull(_ nose: V, _ pitch: Float, _ look: Float, _ tilt: Float, reach: Float) -> (
+    V, Skull
+  ) {
     let aim = V(cos(look) * cos(pitch), sin(pitch), sin(look) * cos(pitch))
     let head = nose - reach * aim + V(0, 0, reach * aim.z * 0.72)
     return (head, Skull(aim, tilt: tilt))
@@ -302,20 +316,20 @@ struct Face {
     var root = F4(), axis = F4(), front = F4(), bend = F4()
   }
   var forward = F4(), up = F4(), side = F4()
-  var mood = F4()  // jaw, nap, tongue, bead of paint
+  var mood = F4()  // jaw, nap, joy, eraser pressure
   var lids = F4()  // upper edge, lower edge, brow on each side
   var gaze = F4()
   var ears = (Ear(), Ear())
 
   init() {}
   init(
-    _ pose: Pose, _ frame: Skull, jaw: Float, tongue: Float, open: (Float, Float), meet: Float,
+    _ pose: Pose, _ frame: Skull, jaw: Float, open: (Float, Float), meet: Float,
     joy: Float, brows: (Float, Float), gaze: V, us: Float
   ) {
     forward = F4(frame.forward, 0)
     up = F4(frame.up, 0)
     side = F4(frame.side, 0)
-    mood = F4(jaw, Float(pose.still), tongue, 0)
+    mood = F4(jaw, Float(pose.still), joy, Float(pose.erase))
     // Lids meet low in sleep and high in a smile. A long note shuts his tight.
     let blink = pose.blink * (1 - Float(ease(Double(joy) * 1.6 - 0.35)))
     let (high, low) = open

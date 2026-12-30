@@ -1,4 +1,4 @@
-/// The sculpture: distance fields for two small maquettes. Lengths are points.
+/// Signed distances for the articulated characters, in Dock points.
 extension Painter {
   static let form = #"""
     #include <metal_stdlib>
@@ -8,7 +8,7 @@ extension Painter {
     // Everything about the head arrives in skull space, ready to use.
     struct Skull {
         float4 forward,up,side;
-        float4 mood;   // jaw, nap, tongue, wet
+        float4 mood;   // jaw, nap, joy, eraser pressure
         float4 lids;   // upper edge, lower edge, brow on each side
         float4 gaze;
         Ear ear[2];
@@ -42,75 +42,83 @@ extension Painter {
         p-=b[15].a.xyz;
         return float3(dot(p,k.forward.xyz),dot(p,k.up.xyz),dot(p,k.side.xyz));
     }
-    // Glass eyes, set into the skull and mirrored across the nose.
-    constant float3 eyeSeat=dog?float3(6.1,2.5,5.7):float3(5.6,1.15,5.35);
-    constant float eyeSize=dog?4.15:3.95;
-    constant float3 eyeOut=dog?float3(.755,.10,.648):float3(.755,.04,.655);
-    float3 eyeUp() {
-        // The lids fall away towards the temples, which keeps them kind.
-        float3 v=dog?float3(-.16,1,.14):float3(-.10,1,.09);
-        return normalize(v-eyeOut*dot(v,eyeOut));
+    // A shallow oval inlaid on the curved forehead. The eye follows the
+    // temple as the head turns, with the outer corner just above the inner.
+    float2 orbit(float3 q,constant Skull &k) {
+        float3 m=float3(q.xy,abs(q.z));
+        float u=dot(m.xz-(dog?float2(9.85,6.66):float2(8.84,6.64)),float2(-.465,.886));
+        float v=q.y-(dog?.84:.22)+(dog?-.03:-.11)*u;
+        return float2(u,v);
+    }
+    float aperture(constant Skull &k) {
+        return saturate((k.lids.x-k.lids.y)/(dog?2.8:2.72));
+    }
+    float eyeAt(float2 uv,constant Skull &k) {
+        float a=aperture(k);
+        float x=uv.x/(dog?3.18:2.98);
+        float arc=(.58-1.28*k.mood.y)*(1.-x*x);
+        float y=uv.y-(1.-a)*(arc-.5);
+        float height=mix(.60,dog?3.84:3.38,a);
+        return (length(float2(x,y/height))-1.)*min(height,3.);
     }
 
-    // Lips follow one curved sheet through the muzzle, so the corners always
-    // rise. An open mouth hangs below it and tapers into those corners.
-    constant float smile=dog?5.1:4.5;
-    float lip(float3 q) {
-        float back=max(0.,(dog?13.:9.8)-q.x);
-        return q.y-(dog?-4.7:-3.35)-(dog?.070:.105)*q.z*q.z-(dog?.022:.034)*back*back;
+    // The mouth belongs to the end of the muzzle. Stop the cut at the
+    // front of the jaw so the smile never runs across the cheek.
+    float2 mouthUV(float3 q,constant Skull &k) {
+        float open=saturate(k.mood.x);
+        float x=q.z/(dog?3.06:2.64);
+        float y=q.y+(dog?5.08:4.08);
+        y-=mix(1.08,.44,open)*x*x+(dog?.02:.49)*exp(-10.*x*x);
+        return float2(x,y);
     }
-    float mouthAt(float3 q,float open) {
-        float y=lip(q),drop=open*(dog?4.6:3.4)*(1-q.z*q.z/(smile*smile));
-        // Steep slopes, so step half as far.
-        return max(max(y*.75,(-y-drop)*.45),(dog?4.6:3.8)-q.x);
+    float mouthAt(float3 q,constant Skull &k) {
+        float2 uv=mouthUV(q,k);
+        float t=saturate(k.mood.x);
+        float r=mix(.36,dog?2.20:1.70,t);
+        float x=uv.x*(1.+t*.12*max(0.,-uv.y));
+        float d=(length(float2(x,(uv.y+r-.48)/r))-1.)*r;
+        d=max(d,(abs(uv.x)-1.)*2.75);
+        return max(d,(dog?11.6:9.5)-q.x);
     }
-
     struct Field {
-        float trunk,leg,paw,tail,tool,head,tongue,eye,lid,ear,nose,mouth;
-        float along,wrap;   // where a point sits on the tail
+        float trunk,leg,paw,tail,tool,head,eye,ear,nose,mouth;
+        float along,sock;
         int side;
     };
-
     void sculptHead(float3 q,constant Skull &k,thread Field &f) {
         float3 m=float3(q.xy,abs(q.z));
-        float brow=q.z>0?k.lids.z:k.lids.w;
+        float jaw=saturate(k.mood.x);
         float d;
         if(dog) {
-            d=egg(m-float3(-1.4,1.3,0),float3(10.8,10.1,10.7));
-            d=join(d,ball(m,float4(2.2,-4.0,4.9,5.2)),3.2);
-            d=join(d,stroke(q,float4(4.0,-1.2,0,5.7),float4(20.4,0,0,2.6)),3.0);
-            d=join(d,egg(m-float3(9.8,-2.9,2.5),float3(4.6,2.8,2.9)),2.0);
-            d=join(d,egg(m-float3(5.9,8.0+brow,4.7),float3(1.7,1.2,2.0)),1.3);
+            d=egg(q-float3(-1.15,.75,0),float3(12.3,11.66,13.36));
+            d=join(d,egg(q-float3(1.15,-2.6,0),float3(9.5,6.7,13.45)),3.35);
+            d=join(d,egg(q-float3(12.6,-2.4,0),float3(5.75,3.87,4.78)),2.55);
+            d=join(d,egg(q-float3(11.,-4.95-1.75*jaw,0),float3(5.82,3.1,5.0)),2.25);
+            float3 button=q-float3(17.9,0,0);
+            button.z*=1.+.26*smoothstep(.25,3.55,-q.y);
+            button.x+=.12*max(0.,-q.y);
+            f.nose=(length(button)-3.5)*.87;
         } else {
-            d=egg(m-float3(-.9,.9,0),float3(9.9,9.1,10.7));
-            d=join(d,egg(m-float3(1.6,-3.1,5.5),float3(5.6,4.5,5.2)),2.4);
-            d=join(d,stroke(m,float4(-1.2,-2.4,8.4,3.7),float4(-6.6,-3.6,14.7,.5)),1.6);
-                        d=join(d,stroke(q,float4(4.8,-2.5,0,4.9),float4(11.4,-.8,0,2.2)),2.8);
-            d=join(d,egg(m-float3(8.7,-2.4,1.6),float3(3.0,1.9,2.0)),1.2);
-            d=join(d,egg(m-float3(6.0,5.9+brow,4.7),float3(1.7,1.0,2.3)),1.5);
+            d=egg(q-float3(-.95,.45,0),float3(11.1,10.05,12.8));
+            d=join(d,egg(q-float3(1.1,-2.45,0),float3(9.25,6.75,13.1)),2.45);
+            float3 v=m;
+            float tuft=max(0.,v.z-10.);
+            v.y-=.066*tuft*tuft;
+            d=join(d,stroke(v,float4(.6,-3.25,8.8,4.96),float4(-2.1,-3.5,15.8,.87)),1.7);
+            d=join(d,egg(q-float3(9.5,-1.8,0),float3(5.14,3.55,4.75)),2.35);
+            d=join(d,egg(q-float3(8.1,-3.98-1.05*jaw,0),float3(5.03,3.05,5.7)),2.1);
+            float3 button=q-float3(14.,0,0);
+            button.z*=1.+.4*smoothstep(.08,2.4,-q.y);
+            f.nose=(length(button)-2.3)*.82;
         }
-        // Lids are real shells that close over the glass.
-        float3 v=m-eyeSeat,up=eyeUp();
-        float shell=length(v)-eyeSize-mix(.42,-.35,smoothstep(1.7,2.65,k.lids.x-k.lids.y));
-        float top=-dot(v,up*cos(k.lids.x)-eyeOut*sin(k.lids.x));
-        float low=dot(v,up*cos(k.lids.y)-eyeOut*sin(k.lids.y));
-        f.lid=max(shell,min(top,low));
-        f.eye=length(v)-eyeSize;
-        // The chin gives way as the mouth opens.
-        float fall=k.mood.x*(dog?1.9:1.3);
-        d=dog?join(d,stroke(q,float4(4.4,-4.7,0,4.0),float4(11.6+.3*fall,-5.4-fall,0,2.5)),1.3)
-             :join(d,egg(q-float3(6.2,-4.3-.6*fall,0),float3(4.3,2.7+.5*fall,3.9)),1.2);
-        f.mouth=d;
-        d+=.32*exp(-6.*lip(q)*lip(q))*saturate(1.6-1.6*q.z*q.z/(smile*smile))*step(dog?5.:4.2,q.x);
-        if(k.mood.x>.02)d=carve(d,max(mouthAt(q,k.mood.x),-3.4-d),.25);
-        f.head=join(d,f.lid,.9);
-        if(dog) {
-            float3 t=q-float3(10.6+3.*k.mood.z,-4.1-3.5*k.mood.x,0);
-            float over=max(0.,q.x-14.2);
-            t.y+=.17*over*over+.16*(q.x-10.)*k.mood.x;
-            f.tongue=k.mood.z>.01?egg(t,float3(5.2,1.0,2.4))*.8:50;
-        } else f.tongue=k.mood.x>.05?egg(q-float3(8.2,-3.0-3.2*k.mood.x,0),float3(2.6,.9,2.0)):50;
-        f.nose=dog?50:egg(q-float3(12.3,.35,0),float3(2.0,1.75,2.35));
+        f.mouth=mouthAt(q,k);
+        f.head=carve(d,max(f.mouth,-.32-1.65*jaw-d),.18);
+        float2 uv=orbit(q,k);
+        float outwards=dot(m.xz-(dog?float2(9.85,6.66):float2(8.84,6.64)),float2(.886,.465));
+        float lens=outwards-1.10+.044*dot(uv,uv);
+        float cap=max(lens,d-.52);
+        f.eye=-join(-eyeAt(uv,k),-cap,.44);
+        f.eye=max(f.eye,-1.35-outwards);
     }
 
     float earAt(float3 q,constant Ear &e) {
@@ -119,42 +127,30 @@ extension Painter {
         float l=dot(v,e.axis.xyz),s=saturate(l/L);
         v-=e.bend.xyz*s*s;
         float across=dot(v,cross(e.axis.xyz,e.face.xyz)),deep=dot(v,e.face.xyz);
-        float near=stroke(q,float4(e.root.xyz,7.),float4(e.root.xyz+e.axis.xyz*L+e.bend.xyz,2.4));
-        if(!dog && near>1.6)return near;
         if(dog) {
-            // A heavy suede leaf, narrow at the root, cupped around the cheek.
-            float wide=.70+.42*s;
-            return egg(float3(l-.49*L,across/wide,deep+.040*across*across),float3(L*.545,6.4,1.7))*.80;
+            // Plump, pendulous ears with a broad end and a narrow hinge.
+            float wide=.62+.62*s;
+            float3 uvw=float3(l-.45*L,across/wide,deep+.016*across*across);
+            return egg(uvw,float3(L*.579,7.45,3.65))*.77;
         }
-        // A cupped petal. The inside is really hollow.
-        float bow=deep+.045*across*across;
-        float3 c=float3(l,across,bow);
-        float outer=stroke(c*float3(1,1,1.75),float4(0,0,0,6.3),float4(L-1.3,0,0,1.3))*.62;
-        float cup=stroke(c*float3(1,1,1.3),float4(1.,0,3.5,4.9),float4(L-3.0,0,1.9,.8))*.76;
-        return carve(outer,cup,.6);
+        // A rounded triangle with a shallow hollow on its forward face.
+        float3 c=float3(l,across,deep+.033*across*across);
+        float outer=stroke(c*float3(1,1,1.55),float4(0,0,0,6.88),float4(L-1.3,0,0,1.65))*.64;
+        float cup=stroke(c*float3(1,1,1.4),float4(2.,0,5.3,4.64),float4(L-3.0,0,2.3,.95))*.71;
+        return carve(outer,cup,.65);
     }
 
-    // Rounded hexagon, one flat upwards: the barrel of a pencil.
-    float hex(float2 v) {
-        float3 a=abs(float3(v.x,.5*v.x+.866*v.y,.5*v.x-.866*v.y));
-        float top=max(a.x,max(a.y,a.z))+1e-4;
-        a/=top;a*=a;a*=a;a=a*a*a;
-        return top*pow(a.x+a.y+a.z,1./12.);
-    }
-
-    Field sampleAt(float3 p,constant Bone *b,constant Skull &k,bool coarse) {
+    Field sampleAt(float3 p,constant Bone *b,constant Skull &k) {
         Field f;
         // One continuous back through hips, middle and chest.
         float3 A=b[12].a.xyz,C=b[13].b.xyz,M=2*b[12].b.xyz-.5*(A+C);
         float t=saturate((p.x-A.x)/(C.x-A.x)),u=1-t;
         float3 v=p-(A*u*u+M*2*u*t+C*t*t);
         float r=b[12].a.w*u*(1-2*t)+b[12].b.w*4*t*u+b[13].b.w*t*(2*t-1);
-        float around=dog?mix(length(v.yz),hex(v.yz),smoothstep(0.,.25,t)*smoothstep(1.04,.8,t)):length(v.yz*float2(1,1.07));
+        float around=length(v.yz*float2(1,1.04));
         float d=(length(float2(around,v.x))-r)*.96;
         d=join(d,rod(p,b[14]),dog?4.2:3.4);
-        // The ruff ends in a point.
-        if(!dog)d=join(d,stroke(p,float4(C+float3(2.6,.6,0),5.2),float4(C+float3(4.6,-4.8,0),2.8)),2.4);
-        f.leg=50;f.paw=50;
+        f.leg=50;f.paw=50;f.sock=50;
         if(p.y<24) {
             for(int i=0;i<12;i+=3) {
                 // A ray along the body must not step over a leg or the tail.
@@ -163,94 +159,67 @@ extension Painter {
                 float3 w=p-b[i+2].a.xyz,toe=b[i+2].b.xyz-b[i+2].a.xyz;
                 float2 dir=normalize(toe.xy);
                 w=float3(dot(w.xy,dir),dot(w.xy,float2(-dir.y,dir.x)),w.z);
-                // Weight sits in the toes: broad in front, flat underneath.
-                float z=w.z/(1+.05*clamp(w.x,-2.,3.));
-                float foot=egg(float3(w.x-(dog?1.5:1.2),w.y+.35,z),dog?float3(4.3,3.0,3.45):float3(3.6,2.65,2.75));
-                foot+=.42*exp(-7.*(abs(z)-.95)*(abs(z)-.95))*smoothstep(1.4,3.,w.x);
+                float foot=egg(float3(w.x-1.05,w.y+.40,w.z),dog?float3(4.65,3.35,3.9):float3(4.05,2.99,3.45));
                 foot=max(foot,-w.y-b[i+2].a.w);
                 float leg=join(rod(p,b[i]),rod(p,b[i+1]),1.6);
-                f.leg=min(f.leg,join(leg,foot,1.1));
+                leg=join(leg,foot,2.35);
+                if(leg<f.leg) f.sock=w.y-(dog?1.68:4.65)+.07*(w.x*w.x+w.z*w.z)-.16*w.x;
+                f.leg=min(f.leg,leg);
                 f.paw=min(f.paw,foot);
             }
         }
-        f.trunk=join(d,f.leg,dog?2.0:2.4);
+        f.trunk=join(d,f.leg,dog?2.7:2.9);
 
         f.tail=p.x-b[16].a.x-7.;
-        f.tool=50;f.along=0;f.wrap=0;
-        // Asleep, her tail comes round the front.
+        f.tool=50;f.along=0;
         if(f.tail<11. || (!dog && k.mood.y>0)) {
             f.tail=40;
-            for(int i=16;i<(dog?22:23);i++)f.tail=join(f.tail,rod(p,b[i]),dog?.8:1.6);
-            if(!dog)f.tail=f.tail*.86+(coarse?.8:0.);
-            if(!dog && !coarse && f.tail<4.4) {
-            float near[7],at[7],best=1e5;
-            float3 out[7];
-            for(int i=16;i<23;i++) {
-                float3 s=b[i].a.xyz,w=b[i].b.xyz-s,q=p-s;
-                float h=clamp(dot(q,w)/dot(w,w),i==16?-9.:0.,i==22?9.:1.);
-                float3 e=q-w*h;
-                float a=dot(e,e);
-                near[i-16]=a;at[i-16]=(float(i-16)+h)/7.;out[i-16]=e;best=min(best,a);
-            }
-                float3 o=0,n=0;
-                float sum=0;
-                for(int i=0;i<7;i++) {
-                    float w=exp((best-near[i])*.16);
-                    o+=out[i]*w;n+=(b[i+16].b.xyz-b[i+16].a.xyz)*w;f.along+=at[i]*w;sum+=w;
-                }
-                f.along/=sum;
-                n=normalize(n);
-                float3 across=normalize(cross(n,float3(0,0,1))+float3(1e-4,0,0));
-                float angle=atan2(dot(o,cross(across,n)),dot(o,across));
-                f.wrap=angle;
-                // Locks of bristle twist up into the point, then hold a bead of paint.
-                float full=smoothstep(.12,.42,f.along)*(1-.55*smoothstep(.7,1.,f.along));
-                float fold=1-abs(cos(2.5*angle+4.2*f.along));
-                f.tail+=full*.85*fold*fold;
-                float wave=cos(5*angle+8.4*f.along);
-                // Orange overlaps cream, and the paint sits on top of both.
-                float layer=.50+.055*wave;
-                f.tail-=.55*saturate((f.along-.2)/.3)*soft(f.along-layer,.012);
-                f.tail-=k.mood.w*soft(.735-.05*wave-f.along,.018)*(1-smoothstep(.86,.97,f.along));
+            for(int i=16;i<(dog?22:23);i++) {
+                f.tail=join(f.tail,rod(p,b[i]),dog?.95:(i==22?.52:1.65));
             }
             if(dog) {
-                // A crimped collar and a rubber, both turned on a lathe.
                 float3 end=b[22].b.xyz,axis=normalize(end-b[21].a.xyz),q=p-end;
+                // Square the tip against the baseline as the rubber presses down.
+                axis=normalize(mix(axis,float3(0,1,0),k.mood.w));
                 float l=dot(q,axis),s=length(q-axis*l),R=b[22].b.w;
                 f.along=l;
-                float2 c=float2(s-R+1.5,abs(l+2.2)-2.2-R+1.5);
-                float rubber=length(max(c,0.))+min(max(c.x,c.y),0.)-1.5;
-                float bands=.24*cos(clamp(l+6.9,-1.3,1.3)*4.8);
-                c=float2(s-R-.10+bands,abs(l+6.9)-1.9)+.35;
-                float collar=length(max(c,0.))+min(max(c.x,c.y),0.)-.35;
-                f.tool=min(rubber,collar*.9);
+                float2 c=float2(s-R+1.8,abs(l+1.9)-1.9-R+1.8);
+                float rubber=length(max(c,0.))+min(max(c.x,c.y),0.)-1.8;
+                c=float2(s-R-.28,abs(l+6.75)-1.65)+.65;
+                float collar=length(max(c,0.))+min(max(c.x,c.y),0.)-.65;
+                f.tool=min(rubber,collar);
             }
         }
 
         float3 q=faceSpace(p,b,k);
-        // Soft light only needs the big forms, kept just inside the real ones.
-        if(coarse) {
-            float3 m=float3(q.xy,abs(q.z));
-            f.head=dog?min(length(q)-9.3,stroke(q,float4(4,-1.6,0,5.0),float4(20.4,0,0,2.2)))
-                      :min(length(q)-8.4,stroke(m,float4(1,-3,4,3.4),float4(-5,-3.4,12.5,.4)));
-            f.tongue=f.eye=f.nose=50;f.lid=f.mouth=50;
-        } else {
-            float away=dog?stroke(q,float4(0,0,0,12.6),float4(20,-1.,0,8.2)):length(q)-16.6;
-            f.head=f.tongue=f.eye=f.nose=f.lid=f.mouth=away;
-            if(away<1.6)sculptHead(q,k,f);
-        }
+        float away=length(q)-(dog?21.45:17.4);
+        f.head=f.eye=f.nose=f.mouth=away;
+        if(away<1.8)sculptHead(q,k,f);
         float e0=earAt(q,k.ear[0]),e1=earAt(q,k.ear[1]);
         f.ear=min(e0,e1);
         f.side=e1<e0;
         return f;
     }
+    float shadeField(float3 p,constant Bone *b,constant Skull &k) {
+        float d=rod(p,b[12]);
+        d=min(d,rod(p,b[13]));
+        d=min(d,rod(p,b[14]));
+        float3 q=faceSpace(p,b,k);
+        d=min(d,length(q)-(dog?11.55:10.65));
+        d=min(d,stroke(q,float4(4,-1,0,5.8),float4(dog?17.9:14.,-.9,0,dog?3.3:2.5)));
+        for(int j=0;j<12;j+=3) {
+           d=min(d,rod(p,b[j]));
+           d=min(d,rod(p,b[j+1]));
+        }
+        for(int j=17;j<23;j+=2)d=min(d,rod(p,b[j]));
+        return min(d,min(earAt(q,k.ear[0]),earAt(q,k.ear[1])));
+    }
     float shape(Field f) {
         float d=join(f.trunk,f.tail,dog?3.4:3.0);
-        d=join(d,f.head,1.3);
-        d=join(d,f.ear,dog?.35:1.3);
-        return min(min(d,f.tool),min(f.eye,min(f.tongue,f.nose)));
+        d=join(d,f.head,.93);
+        d=join(d,f.ear,dog?.32:1.55);
+        return min(min(d,f.tool),min(f.eye,f.nose));
     }
-    float field(float3 p,constant Bone *b,constant Skull &k) {return shape(sampleAt(p,b,k,false));}
-    float mass(float3 p,constant Bone *b,constant Skull &k) {return shape(sampleAt(p,b,k,true));}
+    float field(float3 p,constant Bone *b,constant Skull &k) {return shape(sampleAt(p,b,k));}
     """#
 }
