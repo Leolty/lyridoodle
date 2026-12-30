@@ -69,7 +69,7 @@ private let testLRC =
   let old = try JSONDecoder().decode(
     Style.self, from: Data(#"{"family":"Novel","size":22,"ink":12820991,"automatic":false}"#.utf8))
   #expect(old.forSong(fixtureTrack).ink == old.ink)
-  #expect(Style(assignments: ["Jazz": "Air"]).forSong(fixtureTrack).family == "Air")
+  #expect(Style(assignments: ["Jazz": "Verse"]).forSong(fixtureTrack).family == "Verse")
 }
 @Test func localAndCachedLyrics() throws {
   let tmp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

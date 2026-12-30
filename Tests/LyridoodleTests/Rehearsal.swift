@@ -114,10 +114,10 @@ import Testing
 @Test func curatedLooks() {
   let track = Recording(title: "Rain in my pocket", artist: "Biscuit", duration: 152, genre: "Jazz")
   #expect(Style().forSong(track).family == "Novel")
-  #expect(Style.typeface(for: "Indie Folk") == "Journal")
-  #expect(Style.typeface(for: "Punk Rock") == "Poster")
-  #expect(Style.typeface(for: "") == "Rounded")
-  #expect(Style.typeface(for: "Electronic") == "Classic")
+  #expect(Style.typeface(for: "Indie Folk") == "Poem")
+  #expect(Style.typeface(for: "Punk Rock") == "Essay")
+  #expect(Style.typeface(for: "") == "Novel")
+  #expect(Style.typeface(for: "Electronic") == "Column")
   #expect(!Lookup.search(track).absoluteString.contains("Jazz"))
   #expect(track.queries.allSatisfy { $0.genre.isEmpty })
   for name in Style.fonts.dropFirst() {

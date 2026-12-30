@@ -438,8 +438,9 @@ final class App: NSObject, NSApplicationDelegate {
     guard item != nil, !preparing else { return }
     timer?.invalidate()
     timer = nil
-    stage?.panel.orderOut(nil)
+    let prior = stage
     stage = nil
+    defer { if stage == nil { prior?.panel.orderOut(nil) } }
     if hidden {
       updateMenu()
       message = "Hidden"
@@ -463,7 +464,6 @@ final class App: NSObject, NSApplicationDelegate {
       let show = try Stage(
         dock, sheet: sheet, style: style.forSong(song, cover: cover), renderer: paintEngine,
         track: song)
-      stage = show
       NSLog(
         "Dock %@ · zoom %.1f · window %d", NSStringFromRect(dock.rect), dock.magnification,
         dock.window)
@@ -474,7 +474,8 @@ final class App: NSObject, NSApplicationDelegate {
         show.listen(
           age: (pauseBegan ?? CACurrentMediaTime()) - lookupBegan, pointer: NSEvent.mouseLocation,
           position: position)
-        show.panel.orderFrontRegardless()
+        stage = show
+        show.present(replacing:prior)
         if paused == nil { schedule(20) }
         return
       }
@@ -483,7 +484,8 @@ final class App: NSObject, NSApplicationDelegate {
         stopped.map { Interlude.stopped(now - $0) }
         ?? pauseBegan.map { Interlude.paused(now - $0) } ?? .playing
       show.draw(position, pointer: NSEvent.mouseLocation, state: pose)
-      show.panel.orderFrontRegardless()
+      stage = show
+      show.present(replacing:prior)
       schedule(stopped != nil || paused != nil ? 24 : 48)
     } catch {
       NSLog("Cannot start renderer: %@", String(describing: error))

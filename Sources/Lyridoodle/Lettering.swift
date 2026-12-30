@@ -83,6 +83,40 @@ import CoreText
     return p
   }
 
+  // The grain is paper-sized, independent of the line width. Stroking one
+  // giant path of overlapping marks was quadratic on long pencil captions.
+  private static var paper: [Int:CGImage] = [:]
+  private static func grain(scale:Int) -> CGImage {
+    if let cached = paper[scale] {return cached}
+    let ctx = CGContext(data:nil,width:96*scale,height:40*scale,bitsPerComponent:8,bytesPerRow:0,
+      space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.scaleBy(x:Double(scale),y:Double(scale))
+    var seed: UInt32 = 831
+    func random() -> Double {
+      seed = seed &* 1_664_525 &+ 1_013_904_223
+      return Double(seed >> 16) / 65536
+    }
+    ctx.setLineWidth(0.55)
+    ctx.setLineCap(.round)
+    for light in [false,true] {
+      ctx.setStrokeColor(CGColor(gray:light ? 1:0,alpha:light ? 0.26:0.098))
+      for _ in 0..<565 {
+        let x = random()*96, y = random()*40
+        let length = 0.65 + random()*3.6
+        for dx in [0.0,-96] where x+dx+length >= 0 {
+          for dy in [0.0,-40] where y+dy+length >= 0 {
+            ctx.move(to:CGPoint(x:x+dx,y:y+dy))
+            ctx.addLine(to:CGPoint(x:x+dx+length*0.75,y:y+dy+length))
+            ctx.strokePath()
+          }
+        }
+      }
+    }
+    let grain = ctx.makeImage()!
+    paper[scale]=grain
+    return grain
+  }
+
   private func picture(_ font: NSFont, scale: Int, painted: Bool) -> CGImage {
     let ctx = CGContext(
       data: nil, width: Int(full) * scale, height: Int(height) * scale, bitsPerComponent: 8,
@@ -135,25 +169,8 @@ import CoreText
         wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 13 + font.capHeight),
         options: options)
       if artist == .pencil {
-        var seed: UInt32 = 831
-        func random() -> Double {
-          seed = seed &* 1_664_525 &+ 1_013_904_223
-          return Double(seed >> 16) / 65536
-        }
-        // Broken, diagonal strokes on the tooth of the paper.
-        for light in [false, true] {
-          ctx.setStrokeColor(CGColor(gray: light ? 1 : 0, alpha: light ? 0.28 : 0.105))
-          ctx.setLineWidth(0.55)
-          ctx.setLineCap(.round)
-          for _ in 0..<Int(full * style.size / 5.5) {
-            let x = random() * full
-            let y = 6 + random() * (style.size + 5)
-            let length = 0.65 + random() * 3.6
-            ctx.move(to: CGPoint(x: x, y: y))
-            ctx.addLine(to: CGPoint(x: x + length * 0.75, y: y + length))
-          }
-          ctx.strokePath()
-        }
+        let tooth = Self.grain(scale:scale)
+        ctx.draw(tooth,in:CGRect(x:0,y:0,width:96,height:40),byTiling:true)
       } else {
         ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.23))
         ctx.setLineWidth(0.72)

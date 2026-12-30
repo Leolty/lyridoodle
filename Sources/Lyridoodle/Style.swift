@@ -1,9 +1,17 @@
 import AppKit
 
 struct Style: Codable {
-  static let fonts = [
-    "By genre", "Rounded", "Classic", "Journal", "Novel", "Poster", "Air", "Poem", "Sketch",
-  ]
+  static let fonts = ["By genre", "Novel", "Poem", "Essay", "Sonnet", "Verse", "Column"]
+  // Preserve per-genre customizations when migrating the old collection.
+  static func currentFace(_ name:String) -> String {
+    if fonts.contains(name) {return name}
+    switch name {
+    case "Sketch","Journal": return "Verse"
+    case "System","Classic","Poster": return "Essay"
+    case "Air": return "Poem"
+    default:return "Novel"
+    }
+  }
   static let sizes = [18.0, 22, 27]
   static let colors = [
     ("Lagoon", 0x43D3FF), ("Melon", 0xFF976D), ("Honey", 0xFFDA61),
@@ -15,17 +23,17 @@ struct Style: Codable {
     ("Wisteria", 0xC3A1FF, 0xFF95C6), ("Rosewater", 0xFF83AC, 0xF9BD8D),
   ]
   static let genres: [(name: String, face: String, tags: [String])] = [
-    ("Pop", "Rounded", ["pop", "流行"]),
-    ("Folk", "Journal", ["acoustic", "folk", "singer", "songwriter", "民谣", "民謠"]),
-    ("Jazz", "Novel", ["jazz", "blues", "爵士"]),
-    ("Classical", "Poem", ["classical", "orchestral", "soundtrack", "古典"]),
-    ("R&B", "Air", ["r&b", "rnb", "soul", "rhythm and blues"]),
-    ("Rock", "Poster", ["rock", "metal", "punk", "摇滚", "搖滾"]),
-    ("Hip-Hop", "Poster", ["hip-hop", "hip hop", "rap", "说唱", "說唱"]),
-    ("Indie", "Sketch", ["indie", "alternative", "独立"]),
-    ("Electronic", "Classic", ["ambient", "electronic", "dance", "house", "techno", "电子", "電子"]),
-    ("Country", "Journal", ["country"]),
-    ("Other", "Rounded", []),
+    ("Pop", "Column", ["pop","流行"]),
+    ("Folk", "Poem", ["acoustic","folk","singer","songwriter","民谣","民謠"]),
+    ("Jazz", "Novel", ["jazz","blues","爵士"]),
+    ("Classical", "Sonnet", ["classical","orchestral","soundtrack","古典"]),
+    ("R&B", "Verse", ["r&b","rnb","soul","rhythm and blues"]),
+    ("Rock", "Essay", ["rock","metal","punk","摇滚","搖滾"]),
+    ("Hip-Hop", "Essay", ["hip-hop","hip hop","rap","说唱","說唱"]),
+    ("Indie", "Verse", ["indie","alternative","独立"]),
+    ("Electronic", "Column", ["ambient","electronic","dance","house","techno","电子","電子"]),
+    ("Country", "Poem", ["country"]),
+    ("Other", "Novel", [])
   ]
   var family = "By genre"
   var size = 22.0
@@ -43,7 +51,7 @@ struct Style: Codable {
     // Keep enough blue-black under pale lettering on bright wallpaper.
     Self.color(0x171528).blended(withFraction: 0.074, of: Self.color(ink))!
   }
-  var weight: Double { max(1.05, size * (family == "Novel" || family == "Poem" ? 0.048 : 0.052)) }
+  var weight: Double { max(1.05, size * 0.048) }
   var preview: Double { 0.7 }
 
   // Retain the closest equivalent when migrating a look from the prototype.
@@ -51,7 +59,7 @@ struct Style: Codable {
     guard let data = UserDefaults.standard.data(forKey: "Lettering"),
       var s = try? JSONDecoder().decode(Style.self, from: data)
     else { return Style() }
-    if !fonts.contains(s.family) { s.family = s.family == "System" ? "Classic" : "Rounded" }
+    s.family = currentFace(s.family)
     s.size = sizes.min { abs(s.size - $0) < abs(s.size - $1) } ?? 22
     func distance(_ x: Int) -> Float {
       let d = rgb(x) - rgb(s.ink)
@@ -59,7 +67,7 @@ struct Style: Codable {
     }
     s.ink = colors.min { distance($0.1) < distance($1.1) }!.1
     if !Self.washes.indices.contains(s.wash ?? -1) { s.wash = nil }
-    s.assignments = s.assignments?.filter { Self.fonts.dropFirst().contains($0.value) }
+    s.assignments = s.assignments?.mapValues(currentFace).filter { $0.value != "By genre" }
     s.endInk = nil
     return s
   }
@@ -101,19 +109,21 @@ struct Style: Codable {
     func face(_ name: String, _ optical: Double = 1) -> NSFont {
       NSFont(name: name, size: (size * optical * 2).rounded() / 2) ?? system
     }
+    // Tune apparent lowercase height against Georgia at Dock scale.
     switch family {
-    case "Classic": return .systemFont(ofSize: size, weight: .semibold)
-    case "Journal": return face("Noteworthy-Bold", 0.96)
-    case "Novel": return face("Georgia-Bold", 1.045)
-    case "Poster": return face("AvenirNextCondensed-Bold", 1.04)
-    case "Air": return face("AvenirNext-DemiBold", 1.04)
-    case "Poem": return face("Palatino-Bold", 1.04)
-    case "Sketch": return face("ChalkboardSE-Bold", 0.97)
-    default:
-      return NSFont(
-        descriptor: system.fontDescriptor.withDesign(.rounded) ?? system.fontDescriptor, size: size)
-        ?? system
+    case "Poem": return face("Palatino-Bold",1.04)
+    case "Essay": return face("Charter-Bold",1.06)
+    case "Sonnet": return face("Baskerville-SemiBold",1.15)
+    case "Verse": return face("Palatino-BoldItalic",1.055)
+    case "Column":
+      let base = NSFont.systemFont(ofSize:size,weight:.semibold)
+      guard let design = base.fontDescriptor.withDesign(.serif) else {return face("Charter-Bold",1.06)}
+      return NSFont(descriptor:design,size:(size*2.13).rounded()/2) ?? face("Georgia-Bold",1.045)
+    default: return face("Georgia-Bold",1.045)
     }
+  }
+  var faceLabel:String {
+    family == "Column" ? "New York Semibold" : font.displayName ?? family
   }
 
   static func rgb(_ value: Int) -> F4 {

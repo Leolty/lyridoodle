@@ -119,7 +119,7 @@ private actor LibraryFixture {
   }
   let sheet = Sheet(rows: rows, source: "Fixture")
   for width in [400.0, 782, 1610] {
-    let score = Score(width: width, sheet: sheet, style: Style(family: "Poster", size: 27))
+    let score = Score(width: width, sheet: sheet, style: Style(family: "Essay", size: 27))
     let text = score.lines.map(\.text).joined().filter { !$0.isWhitespace }
     #expect(text == rows.map(\.text).joined().filter { !$0.isWhitespace })
     for (index, line) in score.lines.enumerated() {
@@ -165,7 +165,7 @@ private actor LibraryFixture {
 
 @Test func samplerUsesActualStyles() {
   let samples = Sampler.tracks.map { Style().forSong($0) }
-  #expect(samples.map(\.family) == ["Rounded", "Journal", "Novel", "Poster"])
+  #expect(samples.map(\.family) == ["Column", "Poem", "Novel", "Essay"])
   #expect(samples.map(\.ink) == [0x43D3FF, 0xFFDA61, 0xC3A1FF, 0xFF83AC])
   for face in Style.fonts {
     for size in Style.sizes {

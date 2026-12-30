@@ -14,23 +14,55 @@ final class Stage {
   let flecks = Flecks()
   let bubble = Dream()
   private var opening: Opening?
+  private let track: Recording?
   private(set) var departed = false
   private(set) var resting = false
   private(set) var pointerSettled = true
   private var cache = [Int: Lettering]()
+  private var recent = [Int]()
+  private(set) var preparedCount = 0
   private func caption(_ index: Int, _ artist: Artist) -> Lettering {
     let key = 2 * index + (artist == .pencil ? 0 : 1)
-    if let value = cache[key] { return value }
-    if cache.count >= 9, let entry = cache.first(where: { $0.value.root.isHidden }) {
-      entry.value.root.removeFromSuperlayer()
-      cache.removeValue(forKey: entry.key)
+    if let value = cache[key] {
+      if recent.last != key {
+        recent.removeAll { $0 == key }
+        recent.append(key)
+      }
+      return value
     }
+    // A frame hides the old captions before it places the new ones. Hidden
+    // alone is no eviction policy: it used to evict the incoming line itself.
+    if cache.count >= 9, let key = recent.first(where:{cache[$0]?.root.isHidden == true}) {
+      cache.removeValue(forKey:key)?.root.removeFromSuperlayer()
+      recent.removeAll { $0 == key }
+    }
+    recent.append(key)
+    preparedCount += 1
     let value = Lettering(
       score.lines[index], font: score.font, scale: painter.scale, style: style, artist: artist)
     words.addSublayer(value.root)
     cache[key] = value
     return value
   }
+  // Build at most one additional caption in a quiet frame. A new pass
+  // needs the opposite material even if the text happens to be identical.
+  private func prepareAhead(_ cue: Cue) {
+    let line = score.lines[cue.index]
+    guard cue.time > line.start + 0.08, line.finish - cue.time > 0.18 else { return }
+    var artist = cue.artist
+    var index = cue.index
+    for _ in 0..<2 {
+      let next = (index + 1) % score.lines.count
+      if score.live && next == 0 { break }
+      if next == 0 || score.lines[next].pass != score.lines[index].pass {artist = artist.partner}
+      if cache[next * 2 + (artist == .pencil ? 0:1)] == nil {
+        _ = caption(next, artist)
+        break
+      }
+      index = next
+    }
+  }
+
   var fading = 0.0, lift = 0.0, lastSample = -1.0, peak = 0.0
   private var lastPeakChange = 0.0
   var lastUpdate = 0.0, lastRest = -1.0, lastX = 0.0
@@ -42,6 +74,7 @@ final class Stage {
   )
     throws
   {
+    self.track = track
     self.style = style
     touch = Touch(in: root, style: style, scale: Int(dock.screen.backingScaleFactor))
     self.dock = dock
@@ -99,11 +132,42 @@ final class Stage {
     panel.isExcludedFromWindowsMenu = true
     panel.setAccessibilityElement(false)
     let view = NSView(frame: CGRect(origin: .zero, size: bounds.size))
-    view.layer = root
     view.wantsLayer = true
+    view.layer?.addSublayer(root)
     panel.contentView = view
     panel.setFrame(bounds, display: false)
     return panel
+  }
+
+  /// Keep one surface while an intro turns into lyrics or an estimated
+  /// sheet is replaced by word timings. Remove the old contents atomically.
+  func present(replacing prior: Stage?) {
+    guard let prior, prior.panel.isVisible, prior.dock.rect == dock.rect,
+      prior.dock.screen == dock.screen, prior.dock.magnification == dock.magnification,
+      let host = prior.root.superlayer else {
+      prior?.panel.orderOut(nil)
+      panel.orderFrontRegardless()
+      return
+    }
+    panel = prior.panel
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    let old = prior.root
+    host.addSublayer(root)
+    if prior.track != track, prior.track != nil, track != nil,
+      !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      let fade = CABasicAnimation(keyPath:"opacity")
+      fade.fromValue = 1
+      fade.toValue = 0
+      fade.duration = 0.16
+      fade.timingFunction = CAMediaTimingFunction(name:.easeOut)
+      old.opacity = 0
+      old.add(fade,forKey:"exit")
+      DispatchQueue.main.asyncAfter(deadline:.now()+0.2) {old.removeFromSuperlayer()}
+    } else {
+      old.removeFromSuperlayer()
+    }
+    CATransaction.commit()
   }
 
   // Leave the rest of the line readable when the pointer visits the Dock.
@@ -157,19 +221,45 @@ final class Stage {
     return Ridge(x: lastX, height: lift, tile: dock.tile)
   }
 
+  private func place(_ layer: CALayer, _ pose: Pose, _ floor: Double) {
+      layer.position = CGPoint(x: pose.center, y: floor + origin)
+      layer.setAffineTransform(CGAffineTransform(scaleX: pose.size, y: pose.size))
+      layer.opacity = Float(pose.opacity)
+    }
+
   func listen(age: Double, pointer: CGPoint, position: Double = 0) {
     var actor = Pose.listening(age)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     defer { CATransaction.commit() }
-    actor.ridge = followPointer(pointer, now: CACurrentMediaTime())
-    let floor = origin + actor.ridge.rise(at: actor.center)
-    words.isHidden = opening?.present(position, first: .infinity, floor: floor) != true
+    let ridge = followPointer(pointer, now: CACurrentMediaTime())
+    if let opening, position <= age+1.4 {
+      var (dog,fox) = opening.greeting(at:position,first:.infinity)
+      let leave = ease((age-5.78)/1.28)
+      for index in 0...1 {
+        var pose = index == 0 ? dog : fox
+        pose.turn = ease((age-5.38)/0.45)
+        pose.center -= leave*132
+        pose.travel += leave*132
+        pose.stride = max(pose.stride,sin(.pi*leave))
+        pose.opacity *= 1-ease((age-6.55)/0.49)
+        if index == 0 {dog=pose} else {fox=pose}
+      }
+      dog.ridge=ridge
+      fox.ridge=ridge
+      words.isHidden = !opening.present(position,first:.infinity,floor:origin+ridge.rise(at:dog.center))
+      other.isHidden=false
+      place(lead,dog,ridge.rise(at:dog.center))
+      place(other,fox,ridge.rise(at:fox.center))
+      painter.render([(dog,lead),(fox,other)])
+      return
+    }
+    actor.ridge = ridge
+    words.isHidden = true
     other.isHidden = true
     touch.stroke.isHidden = true
-    lead.opacity = Float(actor.opacity)
+    place(lead,actor,ridge.rise(at:actor.center))
     guard actor.opacity > 0 else { return }
-    lead.position = CGPoint(x: actor.center, y: origin + actor.ridge.rise(at: actor.center))
     painter.render([(actor, lead)])
   }
 
@@ -211,14 +301,22 @@ final class Stage {
       // Let the return finish before folding paws, including in a gap.
       let settled = 1 - ease(max(buddy.stride, buddy.erase) / 0.2)
       buddy.waitForVerse(rest * settled, elapsed: age, lead: false)
-      if before > 0 {
-        let hello = ease((clock - 0.24) / 0.42) * (1 - ease((clock - 1.15) / 0.45)) * rest
-        writer.glance += 0.7 * hello
-        writer.paw = max(writer.paw, hello)
-        buddy.glance = 0.8 * hello
-        buddy.center = mix(buddy.center, 163, rest)
-        buddy.opacity = mix(buddy.opacity, 0.8, rest)
+      if before > 0, let opening, line.start >= 1.6 {
+        let pair = opening.greeting(at:clock,first:line.start)
+        // Settle into the first writing pose without crossing the animals.
+        let greet = rest * (1-ease((clock-3.58)/0.66))
+        writer.blendEntrance(pair.dog,greet)
+        buddy.blendEntrance(pair.fox,greet)
       }
+    }
+    // Let the fox stay on the heels of the dog until his first steps.
+    // The ordinary crossing fade is much too strong while they are parked.
+    if score.live, opening != nil, cue.index == 0, line.start >= 1.6,
+       clock > min(line.start-0.45,3.5), clock < cue.passEnd-1.35 {
+      let restAtLeft = (1-ease((cue.tip - score.home)/51)) * ease((cue.passEnd-clock-1.35)/0.45)
+      buddy.center = mix(buddy.center,26,restAtLeft)
+      buddy.opacity = mix(buddy.opacity,0.8,restAtLeft)
+      buddy.size = mix(buddy.size,0.87,restAtLeft)
     }
     if score.live && cue.index == score.lines.count - 1 && afterLast > 0 {
       let bow = sin(.pi * unit((afterLast - 0.05) / 0.78))
@@ -238,11 +336,6 @@ final class Stage {
     buddy.erase *= (1 - ease(rest / 0.9)) * (1 - fading * (1 - ease((proximity - 55) / 93)))
     let up = ridge.rise(at: writer.center)
     let returning = ridge.rise(at: buddy.center)
-    func place(_ layer: CALayer, _ pose: Pose, _ floor: Double) {
-      layer.position = CGPoint(x: pose.center, y: floor + origin)
-      layer.setAffineTransform(CGAffineTransform(scaleX: pose.size, y: pose.size))
-      layer.opacity = Float(pose.opacity)
-    }
     place(lead, writer, up)
     place(other, buddy, returning)
     bubble.layer.isHidden = true
@@ -266,6 +359,7 @@ final class Stage {
     words.isHidden = false
     other.isHidden = false
     let credit = opening?.present(clock, first: score.lines[0].start, floor: origin + up) == true
+    if case .stopped(let t) = state,credit {opening?.layer.opacity *= Float(1-ease(t/0.25))}
     words.opacity = credit ? 1 : Float(1 - rest)
     if rest >= 1 || credit {
       for item in cache.values { item.root.isHidden = true }
@@ -295,30 +389,32 @@ final class Stage {
       old.root.position.y = origin + 27 + returning
       old.show(fill: .infinity, opacity: wipe.opacity, until: wipe.edge)
     }
-    if cue.index > 0 {
-      let previous = caption(cue.index - 1, cue.artist)
-      if previous.line.pass == line.pass && cue.time - line.start < 0.65
-        && (!cue.wraps || previous.line.x > next.right)
-      {
+    if cue.index > 0, cue.time - line.start < 0.65 {
+      let last = score.lines[cue.index-1]
+      if last.pass == line.pass && last.gap < 0.86 && (!cue.wraps || last.x > next.right) {
+        let previous = caption(cue.index-1,cue.artist)
         previous.root.position.y = origin + 27
-        previous.show(fill: .infinity, opacity: 1 - ease((cue.time - line.start) / 0.65))
+        previous.show(fill:.infinity,opacity:1 - ease((cue.time-line.start)/0.65))
       }
     }
     let pickup =
-      score.live && after != 0 && line.gap > 1.85 && next.start - clock < 1.02 && afterLast > 0
-    if pickup || ((!cue.wraps || next.right + 10 < line.x) && (!score.live || after != 0)) {
+      score.live && after != 0 && line.gap > 1.25 && next.start - clock < min(1.02,line.gap - 0.6) && afterLast > 0
+    let gapPreview = cue.wraps && afterLast > 0.12 && line.gap > 0.28 && line.gap <= 1.25 && next.right + 10 >= line.x
+    let preview = !cue.wraps || next.right + 10 < line.x
+    let arrival = ease(min(cue.time-line.start,cue.passAge-previewDelay)/min(0.33,max(0.05,(line.end-line.start)*0.34)))
+    if (!score.live || after != 0) && (pickup || gapPreview || (preview && arrival > 0)) {
       let upcoming = caption(after, cue.wraps ? cue.artist.partner : cue.artist)
       upcoming.root.position.y = origin + 27 + (pickup ? (cue.wraps ? returning : up) : 0)
-      let arrive = ease(min(cue.time - line.start, cue.passAge - previewDelay) / 0.33)
       let ready = ease((line.end - cue.time) / 0.32)
       upcoming.show(
-        fill: -.infinity, opacity: pickup ? 1 : arrive * (1 - (1 - style.preview) * ready))
+        fill: -.infinity, opacity: pickup || gapPreview ? 1 : arrival * (1 - (1 - style.preview) * ready))
     }
     let current = caption(cue.index, cue.artist)
     current.root.position.y = origin + 27 + up
-    if !pickup { current.show(fill: cue.tip, opacity: 1, time: cue.time) }
+    if !pickup && !gapPreview { current.show(fill: cue.tip, opacity: 1, time: cue.time) }
     touch.stroke.opacity = Float((1 - rest) * awayFromPointer(cue.tip))
     touch.draw(line: line, cue: cue, y: origin + 40 + up)
+    prepareAhead(cue)
     CATransaction.commit()
   }
 }

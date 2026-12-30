@@ -217,3 +217,20 @@ extension Cue {
     return result
   }
 }
+
+extension Pose {
+  mutating func blendEntrance(_ pose: Pose, _ u: Double) {
+    center=mix(center,pose.center,u)
+    travel=mix(travel,pose.travel,u)
+    writing=mix(writing,pose.writing,u)
+    stride=mix(stride,pose.stride,u)
+    turn=mix(turn,pose.turn,u)
+    opacity=mix(opacity,pose.opacity,u)
+    size=mix(size,pose.size,u)
+    glance=mix(glance,pose.glance,u)
+    attention=mix(attention,pose.attention,u)
+    paw=mix(paw,pose.paw,u)
+    squint=mix(squint,pose.squint,u)
+    still *= 1-u
+  }
+}

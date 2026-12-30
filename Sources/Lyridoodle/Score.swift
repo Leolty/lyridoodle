@@ -273,18 +273,27 @@ struct Score {
         i = j
       }
     }
+    let widths = sections.map { measure($0.text) }
     var result = [Line]()
     var pass = 0
     var x = Self.inset
     for (i, row) in sections.enumerated() {
       let text = row.tokens.map(\.text).joined()
       let line = shape(text)
-      let w = measure(row.text)
+      let w = widths[i]
       if x > Self.inset && x + w > width - Self.margin {
         pass += 1
         x = Self.inset
       }
       let next = i + 1 < sections.count ? sections[i + 1].start : row.end
+      let gutter = row.exact ? mix(13, 32, ease((next - row.end) / 0.18)) : 32
+      let linked = i+1 < sections.count && x+w+gutter+widths[i+1] <= width-Self.margin
+      // Reserve the next left entrance before this line is ever displayed.
+      // Use unused room to its right, keeping both lines whole and stationary.
+      if !linked, x > home, i+1 < sections.count {
+        let clear = home + widths[i+1] + 16
+        if clear+w <= width-Self.margin {x = max(x,clear)}
+      }
       var offset = 0
       var beats = [WordBeat]()
       for (index, token) in row.tokens.enumerated() {
@@ -306,10 +315,6 @@ struct Score {
       }
       // Tighten consecutive lines when the singer leaves no time to
       // cross the gutter. Never borrow time from a stamped syllable.
-      let gutter = row.exact ? mix(13, 32, ease((next - row.end) / 0.18)) : 32
-      let linked =
-        i + 1 < sections.count
-        && x + w + gutter + measure(sections[i + 1].text) <= width - Self.margin
       let joinTime = linked && !row.exact ? min(0.16, (next - row.start) * 0.06) : 0
       let end = max(row.start, min(row.end, next - joinTime))
       if joinTime > 0 && row.end > end {

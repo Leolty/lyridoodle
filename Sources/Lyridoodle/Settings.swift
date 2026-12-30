@@ -318,10 +318,7 @@ import AppKit
           ?? (b.tag < Style.colors.count && Style.colors[b.tag].1 == style.ink))
     }
     let group = Style.genres[Style.group(current.genre)].name
-    let desc =
-      sample.family == "Rounded"
-      ? "SF Rounded"
-      : sample.family == "Classic" ? "SF Pro" : sample.font.displayName ?? sample.family
+    let desc = sample.faceLabel
     faceName.stringValue =
       (style.family == "By genre" ? group + " · " + sample.family + " · " : "") + desc + " · "
       + String(format: "%g pt", sample.font.pointSize)
@@ -347,7 +344,7 @@ import AppKit
     CATransaction.setDisableActions(true)
     stage?.root.removeFromSuperlayer()
     stage = next
-    next.root.frame.origin.y = 17 - Painter.baseline
+    next.root.frame.origin.y = 12 - Painter.baseline
     card.layer?.addSublayer(next.root)
     CATransaction.commit()
     replay()
