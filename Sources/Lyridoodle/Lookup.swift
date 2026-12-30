@@ -23,7 +23,23 @@ actor Lookup {
   private let fetch: Fetch?
   init(fetch: Fetch? = nil) { self.fetch = fetch }
   private var index: Catalogue?
-  private var cache: [(Recording, Sheet)] = []
+  private var cache: [(Recording, Sheet, Bool)] = []
+  private var blockedUntil = [String: Date]()
+  private let archive = Archive()
+  func forget(_ song: Recording) { cache.removeAll { $0.0 == song } }
+
+  static let backupHost = "lyricsdb.kollod.dev"
+  static func backup(_ r: Recording) -> URL {
+    var parts = URLComponents(string: "https://\(backupHost)/api/lyrics/fuzzy")!
+    parts.queryItems = [
+      URLQueryItem(name: "title", value: r.title), URLQueryItem(name: "artist", value: r.artist),
+      URLQueryItem(name: "format", value: "ttml"),
+    ]
+    parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(
+      of: "+", with: "%2B")
+    return parts.url!
+  }
+
   static func search(_ r: Recording) -> URL {
     var parts = URLComponents(string: "https://lrclib.net/api/search")!
     parts.queryItems = [
@@ -102,30 +118,78 @@ actor Lookup {
   private func get(_ url: URL) async throws -> Data {
     try Task.checkCancellation()
     if let fetch { return try await fetch(url) }
+    let host = url.host ?? ""
+    if let retry = blockedUntil[host], retry > Date() { throw URLError(.resourceUnavailable) }
     let (data, res) = try await session.data(from: url)
+    if let response = res as? HTTPURLResponse {
+      if response.statusCode == 404 { return Data() }
+      if host == Self.backupHost {
+        if response.value(forHTTPHeaderField: "X-Lyrics-Timing-Reliable") == "false" {
+          return Data()
+        }
+        if let raw = response.value(forHTTPHeaderField: "X-Match-Score"),
+          let confidence = Double(raw), confidence < 0.8
+        {
+          return Data()
+        }
+      }
+      if response.statusCode == 429 {
+        let wait = Double(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 60
+        blockedUntil[host] = Date().addingTimeInterval(max(1, wait) + 0.5)
+      }
+    }
     guard let http = res as? HTTPURLResponse, http.statusCode == 200, data.count < 32_000_000 else {
       throw URLError(.badServerResponse)
     }
     return data
   }
-  func resolve(_ song: Recording, early: @Sendable (Sheet) async -> Void) async throws -> Sheet? {
-    if let hit = cache.first(where: { $0.0 == song }) { return hit.1 }
+  func resolve(_ song: Recording, extra: Bool = false, early: @Sendable (Sheet) async -> Void)
+    async throws -> Sheet?
+  {
+    if let hit = cache.first(where: { $0.0 == song && $0.2 == extra }) { return hit.1 }
+    if fetch == nil, let saved = archive.read(song, extra: extra),
+      saved.source == "Local" || !extra || saved.source == "LyricsDB"
+        || saved.rows.allSatisfy({ $0.exact && !$0.estimatedEnd })
+    {
+      return saved
+    }
     var answer: Sheet?
     var failed = false
     var searchFailed = false
-    for query in song.queries {
-      do { answer = try Self.best(try await get(Self.search(query)), for: song) } catch {
+    for (attempt, query) in song.queries.enumerated() {
+      if attempt != 0 && fetch == nil { try await Task.sleep(for: .milliseconds(225)) }
+      do {
+        let data = try await get(Self.search(query))
+        if !data.isEmpty { answer = try Self.best(data, for: song) }
+      } catch {
         searchFailed = true
         break  // No further spellings while this service is down.
       }
       if answer != nil { break }
     }
     try Task.checkCancellation()
-    if let answer, !answer.rows.allSatisfy(\.exact) { await early(answer) }
-    if answer?.rows.allSatisfy(\.exact) != true {
+    if let answer, !answer.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) { await early(answer) }
+    if answer?.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) != true {
       do {
         if index == nil {
-          let raw = try await get(URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!)
+          let url = URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!
+          let file = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/AMLL.jsonl")
+          let stamp = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+            .contentModificationDate
+          let raw: Data
+          if fetch == nil, let stamp, -stamp.timeIntervalSinceNow < 86400,
+            let local = try? Data(contentsOf: file)
+          {
+            raw = local
+          } else {
+            raw = try await get(url)
+            guard !raw.isEmpty else { throw URLError(.badServerResponse) }
+            if fetch == nil {
+              try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+              try? raw.write(to: file, options: .atomic)
+            }
+          }
           let catalogue = Catalogue(raw)
           try Task.checkCancellation()
           index = catalogue
@@ -147,8 +211,25 @@ actor Lookup {
       } catch { failed = true }
     }
     try Task.checkCancellation()
+    if extra && answer?.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) != true {
+      if let answer, answer.source == "AMLL" { await early(answer) }
+      do {
+        let data = try await get(Self.backup(song))
+        if let next = Archive.parse(data, duration: song.duration, source: "LyricsDB"),
+          let last = next.rows.last, last.end <= song.duration + 1.5,
+          song.duration - last.end < max(38, song.duration * 0.24),
+          answer.map({ next.improves($0) }) ?? true
+        {
+          answer = next
+        }
+      } catch { failed = true }
+    }
+    try Task.checkCancellation()
     if let answer {
-      if !failed || answer.detailed { cache.insert((song, answer), at: 0) }
+      if !failed || answer.detailed {
+        cache.insert((song, answer, extra), at: 0)
+        if fetch == nil { try? archive.store(answer, for: song) }
+      }
       if cache.count > 6 { cache.removeLast() }
     } else if failed || searchFailed {
       throw URLError(.cannotLoadFromNetwork)

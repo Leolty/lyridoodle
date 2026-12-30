@@ -131,6 +131,10 @@ extension Pose {
   /// Let the returning artist disappear behind the writer and emerge at
   /// the starting mark. The writer's clock and contact never accelerate.
   static func relay(_ cue: Cue, score: Score, clock: Double) -> Pose {
+    handoff(cue, score: score, clock: clock).pose
+  }
+
+  static func handoff(_ cue: Cue, score: Score, clock: Double) -> (pose: Pose, ink: Wipe) {
     var buddy = partner(cue, score: score, clock: clock)
     if cue.quickReturn(in: score) {
       let fraction = cue.progress
@@ -169,6 +173,47 @@ extension Pose {
         buddy.size = mix(buddy.size, 1, lift)
       }
     }
-    return buddy
+    let ink = cue.wipe(in: score, returning: buddy)
+    buddy.erase = ink.pressure
+    return (buddy, ink)
+  }
+}
+
+/// The previous caption, its crumbs and the returning pose all sample the same cut.
+/// Seeking across a handoff requires no remembered animation state.
+struct Wipe {
+  var index: Int?
+  var edge = 0.0
+  var opacity = 0.0
+  var pressure = 0.0
+  var previewDelay = 0.0
+}
+extension Cue {
+  func wipe(in score: Score, returning pose: Pose) -> Wipe {
+    let after = (index + 1) % score.lines.count
+    guard let oldIndex, oldIndex != index, oldIndex != after else { return Wipe() }
+    let old = score.lines[oldIndex]
+    let line = score.lines[index]
+    // Never resurrect ink after a long instrumental break, or under a new line.
+    guard old.x > line.right + 6, old.gap < 0.86 else { return Wipe() }
+    let next = score.lines[after]
+    let conflict = (!score.live || after != 0) && old.x < next.right + 10 && old.right > next.x
+    let fast = quickReturn(in: score)
+    let clearBy =
+      fast
+      ? max(0.001, 0.32 * (passEnd - passStart))
+      : min(1.75, max(0.22, line.end - passStart - 0.48))
+    let fade = conflict || fast ? 1 - ease((passAge / clearBy - 0.6) / 0.4) : 1
+    let edge = passAge < 0.36 ? old.right + 8 : pose.eraser
+    var result = Wipe(previewDelay: conflict ? clearBy : 0)
+    guard edge > old.x + 0.8 else { return result }
+    let alpha = fade * (1 - ease((passAge - 1.15) / 1.6)) * (1 - ease((old.gap - 0.2) / 0.66))
+    guard alpha > 0.035 else { return result }
+    result.index = oldIndex
+    result.opacity = 0.6 * alpha
+    result.edge = edge
+    let contact = ease((edge - old.x - 0.8) / 14) * ease((alpha - 0.10) / 0.54)
+    result.pressure = pose.erase * contact
+    return result
   }
 }

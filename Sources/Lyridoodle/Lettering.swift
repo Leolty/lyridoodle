@@ -1,11 +1,11 @@
 import AppKit
 import CoreText
 
-/// Three cached layers per line. The leading edge of the blue layer follows
-/// the tip. The outer clip travels the opposite way during the return.
-@MainActor
-final class Lettering {
-  let root = CALayer(), blue = CALayer()
+/// Keep paper and dry pigment fixed. Two small, moving masks do all the work
+/// between frames. The drawing point is the origin of the cut at the baseline.
+@MainActor final class Lettering {
+  let root = CALayer(), color = CALayer()
+  private let edge = CAShapeLayer(), shine = CAGradientLayer(), settled = CALayer()
   let line: Line
   let pad = 7.0
   let height: Double
@@ -25,17 +25,62 @@ final class Lettering {
     root.bounds.size = CGSize(width: full, height: height)
     root.isHidden = true
     for painted in [false, true] {
-      let strip = painted ? blue : CALayer()
-      strip.anchorPoint = .zero
-      strip.bounds = root.bounds
-      strip.masksToBounds = true
-      let layer = CALayer()
-      layer.contentsScale = CGFloat(scale)
-      layer.frame = strip.bounds
-      layer.contents = picture(font, scale: scale, painted: painted)
-      strip.addSublayer(layer)
+      let strip = painted ? color : CALayer()
+      strip.contentsScale = CGFloat(scale)
+      strip.frame = root.bounds
+      strip.contents = picture(font, scale: scale, painted: painted)
       root.addSublayer(strip)
     }
+    // Specular light never leaves the letter, even over a counter or a space.
+    let cutout = CALayer()
+    cutout.frame = color.bounds
+    cutout.contents = color.contents
+    cutout.contentsScale = color.contentsScale
+    let glint = CALayer()
+    glint.frame = color.bounds
+    glint.mask = cutout
+    color.addSublayer(glint)
+    shine.startPoint = CGPoint(x: 0, y: 0.5)
+    shine.endPoint = CGPoint(x: 1, y: 0.5)
+    shine.colors = [0.0, 0.10, artist == .brush ? 0.62 : 0.38, 0.05].map {
+      CGColor(gray: 1, alpha: $0)
+    }
+    shine.locations = [0, 0.52, 0.83, 1]
+    shine.anchorPoint = CGPoint(x: 1, y: 0)
+    shine.bounds.size = CGSize(width: style.size * 1.2, height: height)
+    glint.addSublayer(shine)
+    edge.contentsScale = CGFloat(scale)
+    edge.bounds = root.bounds
+    edge.anchorPoint = CGPoint(x: 1, y: 0)
+    edge.path = advancingEdge()
+    settled.anchorPoint = .zero
+    settled.backgroundColor = CGColor(gray: 1, alpha: 1)
+    settled.bounds.size.height = height
+    edge.addSublayer(settled)
+  }
+
+  private func advancingEdge() -> CGPath {
+    let p = CGMutablePath()
+    p.move(to: .zero)
+    let u = style.size / 22
+    func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: full + x * u, y: 13 + y * u) }
+    p.addLine(to: at(-6, -13 / u))
+    p.addQuadCurve(to: at(0, 0), control: at(-2, -5))
+    if artist == .brush {
+      // The belly of the brush touches first, then the damp bristles catch up.
+      p.addCurve(to: at(-2.3, 10), control1: at(-0.15, 7), control2: at(-3, 5))
+      p.addCurve(to: at(-10, 26), control1: at(-1, 15), control2: at(-9, 16))
+    } else {
+      for i in 1...16 {
+        let y = Double(i) * 1.48
+        p.addLine(to: at(-0.31 * y - [2.0, 3.8, 2.4, 4.4, 3.1][i % 5], y - 0.55))
+        p.addLine(to: at(-0.27 * y, y))
+      }
+    }
+    p.addLine(to: CGPoint(x: full - 13, y: height))
+    p.addLine(to: CGPoint(x: 0, y: height))
+    p.closeSubpath()
+    return p
   }
 
   private func picture(_ font: NSFont, scale: Int, painted: Bool) -> CGImage {
@@ -59,7 +104,7 @@ final class Lettering {
       ctx.setStrokeColor(edge.cgColor)
       ctx.setTextDrawingMode(.stroke)
       ctx.setShadow(
-        offset: CGSize(width: 0.65, height: -1.25), blur: 3.4, color: CGColor(gray: 0, alpha: 0.72))
+        offset: CGSize(width: 0.25, height: -1.15), blur: 2.6, color: CGColor(gray: 0, alpha: 0.57))
       ctx.textPosition = CGPoint(x: pad, y: 13)
       CTLineDraw(letters(edge), ctx)
       ctx.setShadow(offset: .zero, blur: 0, color: nil)
@@ -68,42 +113,90 @@ final class Lettering {
     ctx.textPosition = CGPoint(x: pad, y: 13)
     CTLineDraw(letters(Style.color(fill)), ctx)
     if painted {
-      // Surface finish is baked once into the glyphs, never per video frame.
-      ctx.setTextDrawingMode(.clip)
-      ctx.textPosition = CGPoint(x: pad, y: 13)
-      CTLineDraw(letters(Style.color(fill)), ctx)
+      // Source-atop preserves the antialiasing of every outline, including
+      // Core Text fallback runs. Texture is baked once at display resolution.
       ctx.setBlendMode(.sourceAtop)
+      let options: CGGradientDrawingOptions = [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+      let stops = [Style.color(style.ink).cgColor, Style.color(style.paintEnd).cgColor]
+      let tint = CGGradient(
+        colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: stops as CFArray,
+        locations: nil)!
+      ctx.drawLinearGradient(
+        tint, start: CGPoint(x: pad, y: 0), end: CGPoint(x: full - pad, y: 0), options: options)
+      let base = artist == .brush ? 0.17 : 0.08
+      let shades = [
+        CGColor(gray: 0, alpha: base), CGColor(gray: 1, alpha: 0),
+        CGColor(gray: 1, alpha: artist == .brush ? 0.43 : 0.16), CGColor(gray: 1, alpha: 0.08),
+      ]
+      let wash = CGGradient(
+        colorsSpace: CGColorSpaceCreateDeviceGray(), colors: shades as CFArray,
+        locations: [0, 0.37, 0.84, 1])!
+      ctx.drawLinearGradient(
+        wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 13 + font.capHeight),
+        options: options)
       if artist == .pencil {
         var seed: UInt32 = 831
-        ctx.setFillColor(CGColor(gray: 1, alpha: 0.17))
-        for _ in 0..<Int(full * style.size / 4) {
+        func random() -> Double {
           seed = seed &* 1_664_525 &+ 1_013_904_223
-          let x = Double(seed % 10007) / 10007 * full
-          let y = Double(seed >> 16) / 65536 * style.size + 9
-          ctx.fill(CGRect(x: x, y: y, width: 0.7, height: 0.48))
+          return Double(seed >> 16) / 65536
+        }
+        // Broken, diagonal strokes on the tooth of the paper.
+        for light in [false, true] {
+          ctx.setStrokeColor(CGColor(gray: light ? 1 : 0, alpha: light ? 0.28 : 0.105))
+          ctx.setLineWidth(0.55)
+          ctx.setLineCap(.round)
+          for _ in 0..<Int(full * style.size / 5.5) {
+            let x = random() * full
+            let y = 6 + random() * (style.size + 5)
+            let length = 0.65 + random() * 3.6
+            ctx.move(to: CGPoint(x: x, y: y))
+            ctx.addLine(to: CGPoint(x: x + length * 0.75, y: y + length))
+          }
+          ctx.strokePath()
         }
       } else {
-        let colors = [
-          CGColor(gray: 0, alpha: 0.12), CGColor(gray: 1, alpha: 0.04),
-          CGColor(gray: 1, alpha: 0.33),
-        ]
-        if let wash = CGGradient(
-          colorsSpace: CGColorSpaceCreateDeviceGray(), colors: colors as CFArray,
-          locations: [0, 0.54, 1])
-        {
-          ctx.drawLinearGradient(
-            wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 12 + 0.76 * style.size),
-            options: [])
+        ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.23))
+        ctx.setLineWidth(0.72)
+        for x in stride(from: 0.0, to: full, by: 29) {
+          ctx.move(to: CGPoint(x: x, y: 13 + font.xHeight * 0.7))
+          ctx.addQuadCurve(
+            to: CGPoint(x: x + 21, y: 13 + font.xHeight * 0.78),
+            control: CGPoint(x: x + 9, y: 13 + font.xHeight * 0.92))
         }
+        ctx.strokePath()
       }
     }
     return ctx.makeImage()!
   }
 
-  func show(fill: Double, opacity: Double, until: Double = .infinity) {
+  func show(fill: Double, opacity: Double, until: Double = .infinity, time: Double? = nil) {
     root.isHidden = false
     root.opacity = Float(opacity)
     root.bounds.size.width = max(0, min(full, until - line.x + pad))
-    blue.bounds.size.width = max(0, min(full, fill - line.x + pad))
+    color.isHidden = fill <= line.x
+    guard !color.isHidden else { return }
+    let complete = fill >= (line.words.last?.right ?? line.right)
+    if complete {
+      color.mask = nil
+      shine.isHidden = true
+      return
+    }
+    if color.mask == nil { color.mask = edge }
+    let front = fill - line.x + pad
+    edge.position.x = front
+    // Settle the last few hatch marks into the previous glyph before a
+    // breath. A held space must never leave a half-painted letter hanging.
+    if let time, let finished = line.words.last(where: { $0.end <= time }) {
+      let dry = min(finished.right, fill)
+      settled.bounds.size.width = max(0, full - (fill - dry))
+      settled.opacity = Float(ease((time - finished.end) / 0.055))
+    } else {
+      settled.opacity = 0
+    }
+    let travel = time.map { fill - line.tip(at: $0 - 0.28) } ?? style.size
+    shine.isHidden = travel < 0.05
+    shine.bounds.size.width = min(2 * style.size, 10 + travel)
+    shine.opacity = Float(ease(travel / 3))
+    shine.position.x = front
   }
 }

@@ -21,7 +21,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Lyridoodle reads the current song, artist, genre, duration and playback position to follow the words. Only the title and artist are sent to LRCLIB.</string>
+	<string>Lyridoodle reads the current song, artist, genre, duration and playback position to follow the words. Only title and artist go to LRCLIB and, if enabled, LyricsDB. Album paint uses local files.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

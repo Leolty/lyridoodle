@@ -1,5 +1,6 @@
 import AppKit
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 
 @main
 @MainActor
@@ -16,6 +17,22 @@ final class App: NSObject, NSApplicationDelegate {
   private var hidden = false
   private var item: NSStatusItem!
   private var toggle: NSMenuItem!
+  private let trackItem = NSMenuItem()
+  private let artistItem = NSMenuItem()
+  private let info = NSMenuItem()
+  private var fileItem: NSMenuItem!
+  private var removeItem: NSMenuItem!
+  private var cover: Pigment?
+  private var artwork: Task<Void, Never>?
+  private var extra: Bool { UserDefaults.standard.bool(forKey: "ExtraLyrics") }
+  private var delay = UserDefaults.standard.integer(forKey: "DelayMS")
+  private var offset: Double { following ? Double(delay) / 1000 : 0 }
+  // Optional, bounded local diagnostics. Contains no titles, positions,
+  // artwork, identifiers, source text or audio.
+  private var checking = CommandLine.arguments.contains("--check-clock")
+  private var checks = 0
+
+  private func lyricTime(_ raw: Double) -> Double { max(0, raw - offset) }
   private var captureTimes: [Double] = []
   private var inspectActing = false
   private var directory: URL?
@@ -24,7 +41,37 @@ final class App: NSObject, NSApplicationDelegate {
   private var settings: Settings?
   private var style = Style.saved
   private var following = false
-  private var song: Recording? { didSet { settings?.nowPlaying(song) } }
+  private var song: Recording? {
+    didSet {
+      updateMenu()
+      settings?.nowPlaying(song, cover: cover)
+    }
+  }
+  private func updateMenu(pausedTrack: Recording? = nil) {
+    let metadata = song ?? pausedTrack
+    func title(_ value: String) -> String {
+      value.count > 62 ? String(value.prefix(60)) + "…" : value
+    }
+    trackItem.title = metadata.map { title($0.title) } ?? "Lyridoodle"
+    artistItem.title = metadata.map { title($0.artist) } ?? ""
+    artistItem.isHidden = metadata == nil
+    fileItem?.isHidden = song == nil
+    removeItem?.isHidden = song.map { !Archive().imported($0) } ?? true
+  }
+
+  private func loadArtwork() {
+    artwork?.cancel()
+    cover = nil
+    guard style.useArtwork, let track = song, let url = music.localFile(for: track) else { return }
+    artwork = Task {
+      guard let palette = await Pigment.embedded(in: url), !Task.isCancelled, song == track else {
+        return
+      }
+      cover = palette
+      settings?.nowPlaying(track, cover: palette)
+      configure()
+    }
+  }
   private var sheet: Sheet?
   private var reading: Task<Void, Never>?
   private var refresh: Task<Void, Never>?
@@ -34,7 +81,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var message = "Dock rehearsal" {
     didSet {
       settings?.status.stringValue = message
-      item?.menu?.items.first?.title = message
+      info.title = message
     }
   }
 
@@ -61,12 +108,27 @@ final class App: NSObject, NSApplicationDelegate {
     }
     hidden = args.contains("--hidden")
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(
-      systemSymbolName: "pencil.tip", accessibilityDescription: "Lyridoodle")
+    item.button?.image = MenuMark.image()
     let menu = NSMenu()
-    menu.addItem(withTitle: "Lyridoodle · Dock rehearsal", action: nil, keyEquivalent: "")
+    for label in [trackItem, artistItem, info] {
+      label.isEnabled = false
+      menu.addItem(label)
+    }
+    info.title = message
+    menu.addItem(.separator())
     toggle = menu.addItem(withTitle: "", action: #selector(switchDemo), keyEquivalent: "")
     toggle.target = self
+    let sync = menu.addItem(
+      withTitle: "Adjust Timing…", action: #selector(adjustTiming), keyEquivalent: "")
+    sync.target = self
+    fileItem = menu.addItem(
+      withTitle: "Use Timed Lyrics File…", action: #selector(loadFile), keyEquivalent: "")
+    fileItem.target = self
+    removeItem = menu.addItem(
+      withTitle: "Use Online Lyrics", action: #selector(forgetFile), keyEquivalent: "")
+    removeItem.target = self
+    updateMenu()
+    menu.addItem(.separator())
     let appearance = menu.addItem(
       withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
     appearance.target = self
@@ -109,13 +171,20 @@ final class App: NSObject, NSApplicationDelegate {
     let prefs = Settings()
     prefs.onStyle = { [weak self] value in
       guard let self else { return }
+      let changed = self.style.useArtwork != value.useArtwork
       self.style = value
+      if changed { self.loadArtwork() }
       self.refresh?.cancel()
       self.refresh = Task {
         try? await Task.sleep(for: .milliseconds(150))
         if !Task.isCancelled { self.configure() }
       }
     }
+    prefs.onTiming = { [weak self] in
+      self?.delay = UserDefaults.standard.integer(forKey: "DelayMS")
+      self?.configure()
+    }
+    prefs.onSource = { [weak self] in self?.restartLookup() }
     prefs.onMusic = { [weak self] value in
       guard let self else { return }
       self.cancelTrack()
@@ -134,9 +203,64 @@ final class App: NSObject, NSApplicationDelegate {
     return prefs
   }
   @objc private func showSettings() {
-    makeSettings().show(following: following, message: message, recording: song)
+    makeSettings().show(following: following, message: message, recording: song, cover: cover)
+  }
+  @objc private func adjustTiming() {
+    showSettings()
+    settings?.focusTiming()
+  }
+
+  private func restartLookup() {
+    guard following, !hidden, let track = song, stopped == nil else { return }
+    reading?.cancel()
+    Task {
+      await Lookup.shared.forget(track)
+      guard song == track else { return }
+      cancelTrack()
+      music.sample()
+      if song == nil { configure() }
+    }
+  }
+  @objc private func forgetFile() {
+    guard let song else { return }
+    do {
+      try Archive().remove(song)
+      restartLookup()
+    } catch { NSApp.presentError(error) }
+  }
+  @objc private func loadFile() {
+    guard let track = song else { return }
+    let panel = NSOpenPanel()
+    panel.message =
+      "Choose timed lyrics for “" + track.title + "” by " + track.artist
+      + ". A copy stays on this Mac."
+    panel.allowedContentTypes = ["lrc", "ttml", "xml"].compactMap { UTType(filenameExtension: $0) }
+    NSApp.activate(ignoringOtherApps: true)
+    panel.begin { [weak self] response in
+      guard let self, response == .OK, let url = panel.url else { return }
+      do {
+        guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) < 2_000_000,
+          let local = Archive.parse(
+            try Data(contentsOf: url), duration: track.duration, source: "Local")
+        else {
+          let alert = NSAlert()
+          alert.messageText = "No usable timing for this recording"
+          alert.informativeText = "Choose a matching LRC or TTML file smaller than 2 MB."
+          alert.runModal()
+          return
+        }
+        try Archive().store(local, for: track, manual: true)
+        guard self.song == track, self.stopped == nil else { return }
+        self.reading?.cancel()
+        self.install(local)
+        self.updateMenu()
+        Task { await Lookup.shared.forget(track) }
+      } catch { NSApp.presentError(error) }
+    }
   }
   private func cancelTrack() {
+    artwork?.cancel()
+    cover = nil
     reading?.cancel()
     song = nil
     sheet = nil
@@ -150,12 +274,21 @@ final class App: NSObject, NSApplicationDelegate {
   private func receive(_ state: Music.State) {
     guard following && !hidden else { return }
     let now = CACurrentMediaTime()
+    if checking && checks == 0 {
+      switch state {
+      case .unavailable: NSLog("Clock check: Music permission unavailable")
+      case .stopped: NSLog("Clock check: Music stopped")
+      case .track(_, _, let playing): NSLog("Clock check: Music %@", playing ? "playing" : "paused")
+      }
+      checks += 1
+    }
     switch state {
     case .unavailable:
       cancelTrack()
       message = "Check Music access in Automation"
       configure()
     case .stopped:
+      if song == nil { updateMenu() }
       message = "Waiting for Music"
       guard song != nil && stopped == nil else { return }
       reading?.cancel()
@@ -174,6 +307,7 @@ final class App: NSObject, NSApplicationDelegate {
           cancelTrack()
           configure()
         }
+        updateMenu(pausedTrack: track)
         message = "Music paused"
         return
       }
@@ -182,8 +316,21 @@ final class App: NSObject, NSApplicationDelegate {
       let wasPaused = paused != nil
       let moved = abs((paused ?? position) - position) > 0.05
       if changed { cancelTrack() }
+      let drift = clock.position(at: now) - position
       let jumped = clock.sample(position, at: now, reset: changed || (wasPaused && playing))
-      if jumped || moved { nextCheck = position + 2 }
+      if checking && !jumped && !wasPaused {
+        let mode = sheet?.timingDescription ?? (lookupBegan == nil ? "idle" : "looking")
+        let state = playing ? "playing" : "paused"
+        NSLog("Clock check %@, %@, difference %.1f ms", state, mode, drift * 1000)
+        checks += 1
+        checking = checks < 24
+      }
+      if jumped || moved { nextCheck = lyricTime(position) + 2 }
+      if !changed, let sheet {
+        let state = playing ? "" : "Paused · "
+        let status = state + sheet.source + " · " + sheet.timingDescription
+        if message != status { message = status }
+      }
       if playing, let pauseBegan, let lookupBegan {
         self.lookupBegan = lookupBegan + now - pauseBegan
       }
@@ -194,24 +341,23 @@ final class App: NSObject, NSApplicationDelegate {
         message = "Looking for timed lyrics…"
         lookupBegan = now
         configure()
+        loadArtwork()
+        let allowExtra = extra
         reading = Task { [weak self] in
           do {
-            let match = try await Lookup.shared.resolve(track) { [weak self] initial in
+            let match = try await Lookup.shared.resolve(track, extra: allowExtra) {
+              [weak self] initial in
               await self?.accept(initial, for: track)
             }
             guard !Task.isCancelled, let self, self.song == track else { return }
             if let match {
               self.accept(match, for: track)
             } else {
-              self.lookupBegan = nil
               self.message = "No timed lyrics for this recording"
-              self.configure()
             }
           } catch {
             guard !Task.isCancelled, let self, self.song == track else { return }
-            self.lookupBegan = nil
             self.message = "Lyrics unavailable · retrying"
-            self.configure()
             try? await Task.sleep(for: .seconds(25))
             if !Task.isCancelled && self.song == track && self.sheet == nil {
               self.song = nil
@@ -222,15 +368,20 @@ final class App: NSObject, NSApplicationDelegate {
       } else if let pending, moved || (playing && jumped && !wasPaused) {
         install(pending.sheet)
       } else if let stage {
-        if lookupBegan != nil {
-          if !playing { timer?.invalidate() } else if wasPaused { schedule(20) }
+        if let lookupBegan {
+          if !playing {
+            timer?.invalidate()
+          } else if wasPaused && now - lookupBegan < 7.8 {
+            schedule(20)
+          }
           return
         }
         if !playing {
           if !wasPaused { schedule(24) }
           if moved {
             stage.draw(
-              position, pointer: NSEvent.mouseLocation, state: .paused(now - (pauseBegan ?? now)))
+              lyricTime(position), pointer: NSEvent.mouseLocation,
+              state: .paused(now - (pauseBegan ?? now)))
           }
         } else if wasPaused {
           schedule(48)
@@ -243,7 +394,8 @@ final class App: NSObject, NSApplicationDelegate {
       sheet?.source != result.source
     else { return }
     if let sheet {
-      let t = paused ?? clock.position(at: CACurrentMediaTime())
+      if let pending, !result.improves(pending.sheet) { return }
+      let t = lyricTime(paused ?? clock.position(at: CACurrentMediaTime()))
       let pickup = result.pickup(after: t, replacing: sheet)
       if pickup > t || paused != nil {
         pending = (result, pickup)
@@ -256,7 +408,7 @@ final class App: NSObject, NSApplicationDelegate {
     pending = nil
     lookupBegan = nil
     sheet = result
-    message = result.source + " · " + result.timingDescription
+    message = (paused == nil ? "" : "Paused · ") + result.source + " · " + result.timingDescription
     configure()
   }
   private func schedule(_ fps: Double) {
@@ -288,6 +440,14 @@ final class App: NSObject, NSApplicationDelegate {
     timer = nil
     stage?.panel.orderOut(nil)
     stage = nil
+    if hidden {
+      updateMenu()
+      message = "Hidden"
+    } else if following && message == "Hidden" {
+      message = "Waiting for Music"
+    } else if !following {
+      message = "Dock rehearsal"
+    }
     toggle.title =
       following
       ? (hidden ? "Show lyrics" : "Hide lyrics") : (hidden ? "Show rehearsal" : "Hide rehearsal")
@@ -300,16 +460,20 @@ final class App: NSObject, NSApplicationDelegate {
     do {
       let scale = Int(dock.screen.backingScaleFactor)
       if paintEngine?.scale != scale { paintEngine = try Painter(scale: scale) }
-      let show = try Stage(dock, sheet: sheet, style: style.forSong(song), renderer: paintEngine)
+      let show = try Stage(
+        dock, sheet: sheet, style: style.forSong(song, cover: cover), renderer: paintEngine,
+        track: song)
       stage = show
       NSLog(
         "Dock %@ · zoom %.1f · window %d", NSStringFromRect(dock.rect), dock.magnification,
         dock.window)
-      let position = paused ?? clock.position(at: CACurrentMediaTime())
+      let position = lyricTime(paused ?? clock.position(at: CACurrentMediaTime()))
       nextCheck = position + 2
       if let lookupBegan {
+        guard (pauseBegan ?? CACurrentMediaTime()) - lookupBegan < 7.8 else { return }
         show.listen(
-          age: (pauseBegan ?? CACurrentMediaTime()) - lookupBegan, pointer: NSEvent.mouseLocation)
+          age: (pauseBegan ?? CACurrentMediaTime()) - lookupBegan, pointer: NSEvent.mouseLocation,
+          position: position)
         show.panel.orderFrontRegardless()
         if paused == nil { schedule(20) }
         return
@@ -320,7 +484,7 @@ final class App: NSObject, NSApplicationDelegate {
         ?? pauseBegan.map { Interlude.paused(now - $0) } ?? .playing
       show.draw(position, pointer: NSEvent.mouseLocation, state: pose)
       show.panel.orderFrontRegardless()
-      schedule(paused == nil ? 48 : 24)
+      schedule(stopped != nil || paused != nil ? 24 : 48)
     } catch {
       NSLog("Cannot start renderer: %@", String(describing: error))
       toggle.title = following ? "Retry lyrics" : "Retry rehearsal"
@@ -331,7 +495,7 @@ final class App: NSObject, NSApplicationDelegate {
   @objc private func frame() {
     guard let stage else { return }
     let now = CACurrentMediaTime()
-    let t = paused ?? clock.position(at: now)
+    let t = lyricTime(paused ?? clock.position(at: now))
     if let stopped {
       let elapsed = now - stopped
       if elapsed > Interlude.exitTime || (elapsed > 4 && stage.departed) {
@@ -344,7 +508,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
     let pointer = NSEvent.mouseLocation
     if let lookupBegan {
-      stage.listen(age: now - lookupBegan, pointer: pointer)
+      stage.listen(age: now - lookupBegan, pointer: pointer, position: t)
       if now - lookupBegan > 7.8 {
         stage.panel.orderOut(nil)
         timer?.invalidate()

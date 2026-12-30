@@ -28,6 +28,25 @@ import AppKit
         end tell
       end timeout
       """)
+  func localFile(for track: Recording) -> URL? {
+    guard enabled else { return nil }
+    let script = NSAppleScript(
+      source: """
+        if application id "com.apple.Music" is not running then return {}
+        with timeout of 1 second
+          tell application id "com.apple.Music"
+            set songItem to current track
+            if class of songItem is not file track then return {}
+            return {name of songItem, artist of songItem, POSIX path of (get location of songItem)}
+          end tell
+        end timeout
+        """)
+    guard let reply = script?.executeAndReturnError(nil), reply.numberOfItems == 3,
+      reply.atIndex(1)?.stringValue == track.title, reply.atIndex(2)?.stringValue == track.artist,
+      let path = reply.atIndex(3)?.stringValue, path.hasPrefix("/")
+    else { return nil }
+    return URL(fileURLWithPath: path)
+  }
   private var poll: Timer?
   private var misses = 0
   var enabled = false
@@ -93,7 +112,7 @@ import AppKit
             title: title, artist: artist, duration: length,
             genre: reply.atIndex(7)?.stringValue ?? ""), position: max(0, pos),
           playing: playing))
-      delay = playing ? 1.25 : 4
+      delay = playing ? 0.92 : 4
     } else {
       update?(.stopped)
     }

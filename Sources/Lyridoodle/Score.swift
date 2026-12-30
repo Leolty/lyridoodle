@@ -292,11 +292,17 @@ struct Score {
         offset += token.text.utf16.count
         let b = CTLineGetOffsetForStringIndex(line, offset, nil)
         let until = index + 1 < row.tokens.count ? row.tokens[index + 1].start : next
+        // Attached spaces are travel between syllables. Counting them as
+        // sung width made a short word look finished too early on a hold.
+        let spaces = token.text.reversed().prefix(while: { $0.isWhitespace }).count
+        let split = row.exact && spaces > 0 && index + 1 < row.tokens.count
+        let stop = split ? CTLineGetOffsetForStringIndex(line, offset - spaces, nil) : b
+        let crossing = split ? min(0.034, (until - token.start) * 0.07) : 0
         beats.append(
           WordBeat(
-            start: token.start, end: max(token.start + 0.001, min(until, token.end)),
+            start: token.start, end: max(token.start + 0.001, min(until - crossing, token.end)),
             left: x + min(w, a),
-            right: x + min(w, b)))
+            right: x + min(w, stop)))
       }
       // Tighten consecutive lines when the singer leaves no time to
       // cross the gutter. Never borrow time from a stamped syllable.

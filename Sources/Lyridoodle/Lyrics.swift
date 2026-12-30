@@ -76,33 +76,41 @@ struct Recording: Sendable, Equatable {
   }
 }
 
-struct LyricToken: Sendable {
+struct LyricToken: Codable, Sendable {
   var text: String
   var start: Double
   var end: Double
 }
-struct LyricRow: Sendable {
+struct LyricRow: Codable, Sendable {
   var tokens: [LyricToken]
   var exact: Bool
+  var estimatedEnd = false
   var start: Double { tokens.first!.start }
   var end: Double { tokens.last!.end }
   var text: String { tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces) }
 }
-struct Sheet: Sendable {
+struct Sheet: Codable, Sendable {
   let rows: [LyricRow]
   let source: String
   var detailed: Bool { rows.contains(where: { $0.exact }) }
   var timingDescription: String {
     if !detailed { return "Estimated timing" }
-    return rows.allSatisfy(\.exact) ? "Word timing" : "Word and line timing"
+    if rows.allSatisfy(\.exact) {
+      return rows.contains { $0.estimatedEnd } ? "Word timing · inferred endings" : "Word timing"
+    }
+    return "Word and line timing"
   }
   func improves(_ current: Sheet) -> Bool {
     guard let first = rows.first, let last = rows.last,
       let original = current.rows.first, let final = current.rows.last,
       abs(first.start - original.start) < 4, abs(last.start - final.start) < 8
     else { return false }
-    return rows.filter(\.exact).count > current.rows.filter(\.exact).count
-      && rows.count * 2 >= current.rows.count
+    func coverage(_ sheet: Sheet) -> Double {
+      sheet.rows.reduce(0.0) { sum, row in
+        sum + (row.exact ? min(12, row.end - row.start) * (row.estimatedEnd ? 0.85 : 1) : 0)
+      }
+    }
+    return rows.count * 2 >= current.rows.count && coverage(self) > coverage(current) + 0.01
   }
 }
 
@@ -146,6 +154,12 @@ enum Timings {
     }
   }
 
+  static func hasWordDetail(_ tokens: [LyricToken]) -> Bool {
+    guard let first = tokens.first else { return false }
+    // A single span containing a whole phrase supplies only a line time.
+    return tokens.count > 1 || first.text.split(whereSeparator: { $0.isWhitespace }).count == 1
+  }
+
   static func lrc(_ data: String, duration: Double) -> [LyricRow] {
     let tags = try! NSRegularExpression(pattern: #"\[(\d{1,3}:\d{1,2}(?:\.\d+)?)\]"#)
     let word = try! NSRegularExpression(pattern: #"<(\d{1,3}:\d{1,2}(?:\.\d+)?)>"#)
@@ -187,7 +201,11 @@ enum Timings {
           tokens.append(LyricToken(text: pre, start: start, end: min(next, firstTime - offset)))
         }
       }
-      let limit = min(next, start + max(2.4, min(10, Double(plain.count) * 0.165)))
+      // Use the full time before the next line for ordinary phrases. A long
+      // instrumental gap or outro should not stretch a short line over it.
+      let typical = max(2.4, min(10, Double(plain.count) * 0.165))
+      let limit = next - start <= min(12, typical * 1.65) ? next : start + typical
+      var inferred = false
       for (j, mark) in marks.enumerated() {
         let end = j + 1 < marks.count ? marks[j + 1].range.location : text.length
         let str = text.substring(
@@ -197,16 +215,19 @@ enum Timings {
           j + 1 < marks.count
           ? stamp(text.substring(with: marks[j + 1].range(at: 1))).map { $0 - offset } ?? next
           : min(next, max(limit, t - offset + 0.3))
+        if j + 1 == marks.count { inferred = true }
         if t - offset >= start - 0.1 && stop > t - offset && t - offset < next {
           tokens.append(LyricToken(text: str, start: max(0, t - offset), end: min(next, stop)))
         }
       }
       let exact =
-        !plain.trimmingCharacters(in: .whitespaces).isEmpty && !tokens.isEmpty
+        !plain.trimmingCharacters(in: .whitespaces).isEmpty && hasWordDetail(tokens)
         && tokens.map(\.text).joined() == plain
         && zip(tokens, tokens.dropFirst()).allSatisfy { $0.start < $1.start }
       if !exact { tokens = estimate(plain, from: start, to: limit) }
-      if !tokens.isEmpty { rows.append(LyricRow(tokens: tokens, exact: exact)) }
+      if !tokens.isEmpty {
+        rows.append(LyricRow(tokens: tokens, exact: exact, estimatedEnd: inferred && exact))
+      }
     }
     return rows
   }
@@ -298,7 +319,7 @@ final class TTML: NSObject, XMLParserDelegate {
         .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
       guard !clean.isEmpty, clean.count < 1200 else { return }
       let exact =
-        !tokens.isEmpty
+        Timings.hasWordDetail(tokens)
         && tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces) == clean
         && tokens.first!.start >= start - 0.12 && tokens.last!.end <= end + 0.12
         && zip(tokens, tokens.dropFirst()).allSatisfy { $0.start < $1.start }

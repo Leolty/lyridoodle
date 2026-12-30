@@ -13,7 +13,7 @@ struct Playback {
       self.reset(at: now, position: position)
       return true
     }
-    if abs(drift) > 0.024 { origin -= min(0.014, max(-0.014, drift * 0.25)) }
+    if abs(drift) > 0.024 { origin -= min(0.032, max(-0.032, drift * 0.45)) }
     return false
   }
 }
