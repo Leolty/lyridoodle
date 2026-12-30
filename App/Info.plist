@@ -13,16 +13,20 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1</string>
+	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>1.0.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Lyridoodle reads the current song, artist, genre, duration and playback position to follow the words. Only title and artist go to LRCLIB and, if enabled, LyricsDB. Album paint uses local files.</string>
+	<string>Lyridoodle asks Music which song is playing, and where in the song it is. Only the title and the artist leave your Mac, to find the words.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Made by Leolty. MIT License.</string>
 </dict>
 </plist>
