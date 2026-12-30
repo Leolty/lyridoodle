@@ -58,6 +58,7 @@ export async function visit(address, work, { width = 1440, height = 900, scale =
     const gone = new Promise(done => chrome.once("exit", done));
     chrome.kill();
     await gone;
+    chrome.stderr.destroy(); // Chrome's crash reporter can outlive it and hold this open.
     server.close();
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }

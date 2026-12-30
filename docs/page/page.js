@@ -107,39 +107,47 @@ async function start() {
   }
   hero(songs);
   portraits();
-  ways();
+  ways(songs);
   board();
   bed();
 }
 
 // MARK: The Dock
 
+const APPS = ["finder", "apps", "safari", "messages", "mail", "maps", "photos", "facetime", "calendar", "reminders", "notes", "music", "podcasts", "weather", "settings", "trash"];
+/** The Dock of a Mac. */
+function fill(dock, apps = APPS) {
+  for (const app of apps) {
+    if (app === "trash") dock.append(make("<hr>"));
+    dock.append(make(`<img src="page/dock/${app}.webp" alt="" width="160" height="160" class="${app}">`));
+  }
+}
+const minutes = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
 function hero(songs) {
-  const place = $(".hero"), dock = $("#dock"), walls = $(".walls"), canvas = $("#hero");
+  const dock = $("#dock"), canvas = $("#hero"), player = $("#player"), queue = $(".queue", player), hold = $(".hold", player);
+  fill(dock);
   let current = -1, next = null;
   const show = new Show(canvas, {
     bar: () => ({ left: dock.offsetLeft, width: dock.offsetWidth, top: dock.offsetTop }),
-    zoom: w => w > 700 ? 1.4 : w > 480 ? 1.15 : 0.92,
+    zoom: w => w > 900 ? 1.25 : w > 480 ? 1.1 : 0.92,
     size: w => w > 480 ? 22 : 18, tall: 140,
   });
 
-  const tiles = songs.map((song, i) => {
-    const tile = make(`<button type="button" aria-pressed="false"><img src="page/scenes/${song.id}-sleeve.webp" alt="" width="60" height="60"><span></span></button>`);
-    $("span", tile).textContent = `${song.title}, ${song.artist}`;
-    tile.addEventListener("click", () => { setPlaying(true); choose(i); });
-    return tile;
+  const sleeves = songs.map((song, i) => {
+    const one = make(`<button type="button" aria-pressed="false"><img src="page/covers/${song.id}.webp" alt="" width="480" height="480"></button>`);
+    one.setAttribute("aria-label", one.title = `${song.title}, ${song.artist}`);
+    one.addEventListener("click", () => { setPlaying(true); choose(i); });
+    return one;
   });
-  const hold = make(`<button type="button"><div class="glyph"></div><span></span></button>`);
-  const home = make(`<a href="#get"><img src="icon.png" alt="" width="60" height="60"><span>Get Lyridoodle</span></a>`);
-  dock.append(...tiles, make("<hr>"), hold, home);
+  queue.append(...sleeves);
   const setPlaying = on => {
     show.playing = on;
     show.drawn = false;
     show.paused = null;
     show.busy = !on;
-    hold.querySelector("span").textContent = on ? "Pause" : "Play";
     hold.setAttribute("aria-label", on ? "Pause" : "Play");
-    $(".glyph", hold).innerHTML = `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="${on ? "M4 2h4v16H4zM12 2h4v16h-4z" : "M5 2l13 8-13 8z"}"/></svg>`;
+    hold.innerHTML = `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="${on ? "M4 2h4v16H4zM12 2h4v16h-4z" : "M5 2l13 8-13 8z"}"/></svg>`;
   };
   setPlaying(!calm.matches);
   hold.addEventListener("click", () => {
@@ -150,28 +158,17 @@ function hero(songs) {
   /** One song leaves before the next one comes in. */
   function choose(i) {
     next = i;
-    paint(songs[i]);
-    tiles.forEach((tile, k) => tile.setAttribute("aria-pressed", k === i));
-    // Have the next wallpaper ready.
-    new Image().src = `page/scenes/${songs[(i + 1) % songs.length].id}.webp`;
-  }
-  async function paint(song) {
+    const song = songs[i];
     root.style.setProperty("--a", song.paint[0]);
     root.style.setProperty("--b", song.paint[1]);
-    const fresh = new Image();
-    fresh.alt = "";
-    fresh.src = `page/scenes/${song.id}.webp`;
-    walls.style.setProperty("--sky", song.sky);
-    await fresh.decode().catch(() => {});
-    if (songs[next ?? current] !== song) return;
-    if (walls.lastElementChild?.src === fresh.src) return place.classList.toggle("dark", song.dark);
-    fresh.className = "fresh";
-    walls.append(fresh);
-    setTimeout(() => place.classList.toggle("dark", song.dark), calm.matches ? 0 : 320);
-    setTimeout(() => {
-      while (walls.children.length > 1 && walls.firstElementChild !== fresh) walls.firstElementChild.remove();
-    }, 1300);
+    $(".now img", player).src = `page/covers/${song.id}.webp`;
+    $("strong", player).textContent = song.title;
+    $("span", player).textContent = song.artist;
+    $(".time b:last-child", player).textContent = minutes(song.length);
+    for (const [k, one] of sleeves.entries()) one.setAttribute("aria-pressed", k === i);
   }
+  const clock = $(".time b", player), bar = $(".time em", player);
+  let shown = "";
   show.step = dt => {
     if (show.paused !== null && show.paused !== undefined) show.paused += dt;
     show.busy = show.paused !== null || zoomed > 0.01 || next !== null;
@@ -187,6 +184,9 @@ function hero(songs) {
       }
       return;
     }
+    const now = minutes(show.t);
+    if (now !== shown) clock.textContent = shown = now;
+    bar.style.scale = `${unit(show.t / songs[current].length).toFixed(4)} 1`;
     const over = show.t - show.stage.end;
     if (over > 2.6) show.alpha = 1 - unit((over - 2.6) / 0.45);
     if (over > 3.2) choose((current + 1) % songs.length);
@@ -197,7 +197,7 @@ function hero(songs) {
   let zoomed = 0, at = 0, rise = 0;
   dock.addEventListener("pointermove", e => { if (e.pointerType === "mouse") at = e.clientX; });
   show.ridge = () => {
-    const { zoom } = show.stage, tile = tiles[0].offsetWidth, x = (at - dock.getBoundingClientRect().left) / zoom;
+    const { zoom } = show.stage, tile = all[0].offsetWidth, x = (at - dock.getBoundingClientRect().left) / zoom;
     if (rise < 0.1) return null;
     return point => rise * (1 - ease((Math.abs(x - point) / (tile / zoom) - 1.05) / 3.05));
   };
@@ -206,7 +206,7 @@ function hero(songs) {
     const was = zoomed;
     zoomed += ((over ? 1 : 0) - zoomed) * (1 - Math.exp(-dt * 16));
     if (zoomed < 0.002 && was < 0.002) return;
-    const tile = tiles[0].offsetWidth, middle = at - dock.getBoundingClientRect().left, more = 0.62 * zoomed;
+    const tile = all[0].offsetWidth, middle = at - dock.getBoundingClientRect().left, more = 0.62 * zoomed;
     const grown = all.map(one => {
       const far = Math.abs(one.offsetLeft + one.offsetWidth / 2 - middle) / tile;
       return one.tagName === "HR" ? 0 : more * (far < 2.8 ? Math.cos(far / 2.8 * Math.PI / 2) ** 2 : 0);
@@ -226,6 +226,54 @@ function hero(songs) {
   show.step = dt => { magnify(dt); step(dt); };
 
   choose(0);
+  list(songs, i => {
+    setPlaying(true);
+    choose(i);
+    $("#top").scrollIntoView();
+  });
+}
+
+/** All of them at once, in their own lettering. */
+function list(songs, choose) {
+  const place = $(".list");
+  for (const [i, song] of songs.entries()) {
+    const row = make(`<button type="button"><img src="page/covers/${song.id}.webp" alt="" width="480" height="480" loading="lazy"><span><b></b><i></i></span><canvas aria-hidden="true"></canvas></button>`);
+    $("b", row).textContent = song.title;
+    $("i", row).textContent = song.artist;
+    row.addEventListener("click", () => choose(i));
+    place.append(row);
+    new Line($("canvas", row), song, row);
+  }
+}
+class Line {
+  constructor(canvas, song, row) {
+    Object.assign(this, { canvas, song, row, part: 0.62 });
+    join(this);
+    new ResizeObserver(() => { this.drawn = false; }).observe(canvas);
+  }
+  frame(dt) {
+    const over = this.row.matches(":hover, :focus-visible") && !calm.matches;
+    if (over) this.part = this.part > 1.25 ? 0 : this.part + dt / 2.4;
+    else if (this.part !== 0.62) this.part = this.part > 0.62 ? Math.max(0.62, this.part - dt) : Math.min(0.62, this.part + dt);
+    else if (this.drawn) return;
+    this.drawn = true;
+    const { canvas, song } = this, dense = Math.min(3, devicePixelRatio || 1);
+    this.pen ??= document.createElement("canvas");
+    if (this.wide !== canvas.clientWidth) {
+      this.wide = canvas.clientWidth;
+      const text = song.line;
+      this.stage = new Stage(this.pen, { lost: true, ready: () => true }, { face: song.face, paint: song.paint, rows: [{ exact: false, tokens: estimate(text, 0, 1) }] }, { width: 1200, zoom: 1.3, side: 0 });
+    }
+    this.stage.draw(Math.min(0.999, this.part));
+    const s = this.stage.scale, line = this.stage.score.lines[0], zoom = Math.min(1.3, canvas.clientWidth / (line.width + 14));
+    const w = canvas.clientWidth / zoom, h = canvas.clientHeight / zoom;
+    canvas.width = Math.round(canvas.clientWidth * dense);
+    canvas.height = Math.round(canvas.clientHeight * dense);
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    // The middle of the small letters is in the middle of the row.
+    ctx.drawImage(this.pen, (line.x - 6) * s, this.pen.height - (TILE.baseline + 46 + h / 2) * s, w * s, h * s, 0, 0, canvas.width, canvas.height);
+  }
 }
 
 // MARK: The portraits
@@ -366,28 +414,20 @@ function portraits() {
 // MARK: Any song
 
 const WAYS = {
-  fast: {
-    paint: ["#ff9fcb", "#ffc6a6"], face: "Butter",
-    rows: () => sing(["Talk so fast the words fall over", "Blink and you have lost the thread", "No one here can stop for air",
-      "Say the next one right on top", "Never mind, it’s gone by now", "Here’s another, here’s one more"], { from: 1, pace: 0.042, breath: 0.02 }),
-    from: 0.4, rest: 1.2,
-  },
+  fast: { song: "tonight", rest: 1.2 },
   held: {
     paint: ["#ffcf8f", "#ffa3ac"], face: "Valentine",
     rows: () => beats([["And", .5], ["the", .35], ["sea", 3.4], ["goes", .7], ["on", 4.2]], 1.1),
     from: 0.6, rest: 1.6,
   },
-  break: {
-    paint: ["#a5cbff", "#d4dcff"], face: "Verse",
-    rows: () => [...sing(["Take it away, guitar"], { from: 0, pace: 0.09 }), ...sing(["Good morning, everyone"], { from: 17, pace: 0.09 })],
-    from: 0.7, rest: 1.4,
-  },
-  pause: {
-    paint: ["#ffd07a", "#fff0a8"], face: "Gothic",
-    rows: () => sing(["Hold that thought a little while", "Now where were we, you and I"], { from: 0.6, pace: 0.1 }),
-    from: 0.2, rest: 1.4, stops: 2.1, for: 3.7,
-  },
+  // The first two lines, with a guitar in between.
+  break: { song: "still", rest: 1.4, rows: song => [song.rows[0], later(song.rows[1], song.rows[0], 16)] },
+  pause: { song: "kyoto", rest: 1.4, stops: 0.55, for: 3.7 },
 };
+function later(row, last, gap) {
+  const by = last.tokens.at(-1).end + gap - row.tokens[0].start;
+  return { ...row, tokens: row.tokens.map(t => ({ ...t, start: t.start + by, end: t.end + by })) };
+}
 /** A line with a length for every word. */
 function beats(words, from) {
   let t = from;
@@ -396,15 +436,27 @@ function beats(words, from) {
     tokens: words.map(([text, long], i) => ({ text: text + (i + 1 < words.length ? " " : ""), start: t, end: t += long })),
   }];
 }
-function ways() {
+const SMALL = ["finder", "apps", "safari", "messages", "mail", "maps", "photos", "calendar", "notes", "music", "podcasts", "settings"];
+function ways(songs) {
   for (const article of $$("[data-way]")) {
-    const way = WAYS[article.dataset.way], view = $(".view", article), bar = $("i", view);
+    const way = { ...WAYS[article.dataset.way] }, view = $(".view", article), bar = $("i", view);
+    const song = songs.find(s => s.id === way.song);
+    if (song) {
+      const [from, to] = song.lines[0], rows = way.rows?.(song) ?? song.rows;
+      Object.assign(way, { paint: song.paint, face: song.face, rows: () => rows, from: from - 0.7, stops: way.stops && mix(from, to, way.stops) });
+      const label = make(`<p class="song"><img src="page/covers/${song.id}.webp" alt="" width="480" height="480" loading="lazy"><b></b> <span></span></p>`);
+      $("b", label).textContent = song.title;
+      $("span", label).textContent = song.artist;
+      view.append(label);
+    }
+    fill(bar, SMALL);
+    view.style.setProperty("--a", way.paint[0]);
     const lay = () => {
       const inset = Math.round(view.clientWidth * 0.045);
       Object.assign(bar.style, { left: `${inset}px`, right: `${inset}px` });
-      return { left: inset, width: view.clientWidth - 2 * inset, top: view.clientHeight - 34 };
+      return { left: inset, width: view.clientWidth - 2 * inset, top: view.clientHeight - bar.offsetHeight - 6 };
     };
-    const show = new Show($("canvas", view), { bar: lay, zoom: w => w > 420 ? 1 : 0.84, size: w => w > 420 ? 22 : 18 });
+    const show = new Show($("canvas", view), { bar: lay, zoom: w => (w > 420 ? 1 : 0.84) * (way.song === "tonight" ? 1 : 0.88), size: w => w > 420 ? 22 : 18 });
     show.play({ rows: way.rows(), paint: way.paint, face: way.face }, calm.matches ? 2 : way.from);
     let stopped = false;
     show.step = dt => {
@@ -430,13 +482,16 @@ const PAINT_NAMES = ["Hydrangea", "Apricot", "Marigold", "Sea glass", "Wisteria"
 function board() {
   const view = $(".board"), bar = $("i", view), words = $("#words"), pace = $("#pace");
   const song = { face: "Fable", paint: PAINTS[1], enters: true };
+  const tint = () => view.style.setProperty("--a", song.paint[0]);
+  fill(bar);
+  tint();
   const show = new Show($("#board"), {
     bar: () => {
       const width = Math.min(1100, view.clientWidth - 32), left = Math.round((view.clientWidth - width) / 2);
       Object.assign(bar.style, { left: `${left}px`, width: `${width}px` });
-      return { left, width, top: view.clientHeight - 34 };
+      return { left, width, top: view.clientHeight - bar.offsetHeight - 6 };
     },
-    zoom: w => w > 900 ? 1.9 : w > 600 ? 1.5 : w > 480 ? 1.2 : 0.95, size: w => w > 480 ? 22 : 18,
+    zoom: w => w > 900 ? 1.55 : w > 600 ? 1.5 : w > 480 ? 1.2 : 0.95, size: w => w > 480 ? 22 : 18,
   });
   const again = (from = 0) => {
     const lines = words.value.split("\n").map(s => s.trim()).filter(Boolean);
@@ -462,7 +517,7 @@ function board() {
   }), Object.keys(FACES).indexOf(song.face), i => { song.face = Object.keys(FACES)[i]; again(1); });
   choice($(".paints"), PAINTS.map(([one, two], i) =>
     make(`<button type="button" aria-label="${PAINT_NAMES[i]}" title="${PAINT_NAMES[i]}" style="--one:${one};--two:${two}"></button>`)),
-    1, i => { song.paint = PAINTS[i]; again(1); });
+    1, i => { song.paint = PAINTS[i]; tint(); again(1); });
   again();
 }
 /** Radio buttons, with arrow keys. */

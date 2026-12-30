@@ -3,7 +3,6 @@
 //   node Tools/pictures.mjs                 everything into docs, and the background of the disk image into App
 //   node Tools/pictures.mjs banner songs    only these
 //   node Tools/pictures.mjs --draft         with private/site/page/songs.json, into private/site
-//   node Tools/pictures.mjs --scenes        paints the wallpapers again
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,21 +18,11 @@ const save = (file, data) => {
   fs.writeFileSync(file, Buffer.from(data, "base64"));
 };
 
-if (flags.includes("--scenes")) {
-  await visit("Tools/scenes.html", async ({ run }) => {
-    for (const name of names.length ? names : await run("return Object.keys(scenes)")) {
-      const { full, sleeve } = await run(`return make("${name}")`);
-      save(`docs/page/scenes/${name}.webp`, full);
-      save(`docs/page/scenes/${name}-sleeve.webp`, sleeve);
-    }
-  });
-  process.exit();
-}
-
 const drawn = { ready: "window.set" };
 await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) => {
   const set = { banner: "pictures/banner.webp", songs: "pictures/songs.webp", card: "page/card.jpg", still: "pictures/still.webp" };
-  if (!draft) for (const name of ["pencil", "brush", "fast", "held", "break", "pause", "lettering"]) set[name] = `pictures/${name}.webp`;
+  for (const name of ["fast", "break", "pause"]) set[name] = `pictures/${name}.webp`;
+  if (!draft) for (const name of ["pencil", "brush", "held", "lettering"]) set[name] = `pictures/${name}.webp`;
   for (const [name, file] of Object.entries(set)) if (wants(name)) save(`${target}/${file}`, await run(`return pictures.${name}()`));
   if (!draft && wants("disk")) {
     save("build/disk/large.png", await run("return pictures.disk()"));
@@ -59,7 +48,7 @@ if (wants("film")) {
     const frames = fs.mkdtempSync(path.join(os.tmpdir(), "lyridoodle-film-")), rate = 20;
     let end = 1;
     for (let i = 0; i / rate < end; i++) {
-      const made = await run(`return pictures.film("subway", { rate: ${rate} }, ${i})`);
+      const made = await run(`return pictures.film({ rate: ${rate} }, ${i})`);
       end = made.end;
       save(`${frames}/${String(i).padStart(4, "0")}.jpg`, made.data);
     }

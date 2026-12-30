@@ -1,12 +1,12 @@
 <p align="center">
   <a href="https://leoii22.com/lyridoodle/">
-    <img src="docs/pictures/banner.webp" width="880" alt="A painted landscape with a red gate and blossoms. Above the Dock, a dachshund writes a line of a song with the tip of his nose. A fox with a paintbrush for a tail waits for her turn.">
+    <img src="docs/pictures/banner.webp" width="880" alt="A Mac desktop. Kyoto by Phoebe Bridgers is playing. On the Dock, a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw the lyrics, one line each.">
   </a>
 </p>
 
 <h3 align="center">They draw every word you hear.</h3>
 
-<p align="center">A dachshund who is a pencil and a fox with a paintbrush for a tail live on your Dock.<br>Play a song in Apple Music, and they draw the lyrics as they’re sung.</p>
+<p align="center">Play a song in Apple Music. A dachshund who is a pencil and a fox with a paintbrush<br>for a tail come out on your Dock, and draw the lyrics as they’re sung.</p>
 
 <p align="center">
   <a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a>
@@ -22,45 +22,39 @@
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%C2%B7_Opus_5.6-e0637f?style=flat-square&labelColor=1f2a3c&logo=claude&logoColor=white" alt="Built by Claude Code with Opus 5.6"></a>
 </p>
 
-<p align="center"><img src="docs/pictures/film.webp" width="840" alt="One song from the start. The two animals walk on and draw its title and the artist. Then they take turns: one writes a line, and the other erases the last one and gets ready for the next."></p>
+<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Kyoto, Everything is romantic and The Subway. The dachshund writes the title, erases it and starts to sing. The two take turns, one line each, and whoever has finished clears it away."></p>
 
-There is no player to look after, no playlist and no dark box behind the text. There’s the song, and there are the two of them.
-
-## Who lives here
+No player, no playlist and no dark box behind the text. Only the words, and the two of them, on whatever wallpaper you have.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="400" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and corrects with his tail</td>
-    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="400" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and dusts the words away with it</td>
+    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="360" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and corrects with his tail</td>
+    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="360" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and dusts the words away with it</td>
   </tr>
 </table>
 
-They take turns, one row each. The tip of his nose, or of her tail, is on the word that is being sung, always. Whoever has finished clears the row on the way back, and leaves the other one in peace.
+## The song picks the paint
+
+The color comes from the album cover, and the lettering from the genre. Here are ten songs I love, the way they look on my Dock:
+
+<p align="center"><img src="docs/pictures/songs.webp" width="860" alt="Ten songs with their covers, and a line of each in its own color and lettering: Kyoto and Still Standing by Phoebe Bridgers, Everything is romantic by Charli xcx, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, Holy Ground and cowboy like me by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
 
 ## However the song goes
 
-They read the whole song before it starts, so nobody has to run after a word.
-
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/pictures/fast.webp" width="400" alt="Two short lines. One is being written, and the next one waits above it."><br><b>Faster than you can read</b><br>the next line waits just above, and they hop back instead of walking</td>
-    <td align="center" width="50%"><img src="docs/pictures/held.webp" width="400" alt="One word is held, and the dachshund stretches with his eyes shut"><br><b>One word that never ends</b><br>the paint stretches for as long as the voice does</td>
+    <td align="center" width="50%"><img src="docs/pictures/fast.webp" width="400" alt="Tonight by PinkPantheress. One line is being painted, and the next one waits above it."><br><b>Faster than you can read</b><br>the next line waits just above</td>
+    <td align="center" width="50%"><img src="docs/pictures/held.webp" width="400" alt="One word is held, and the dachshund stretches with his eyes shut"><br><b>One word that never ends</b><br>the paint lasts as long as the voice</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/pictures/break.webp" width="400" alt="Both animals are asleep on the Dock"><br><b>Two minutes of guitar</b><br>they doze off, and wake up before the singer does</td>
-    <td align="center"><img src="docs/pictures/pause.webp" width="400" alt="The dachshund has stopped in the middle of a word and looks at you"><br><b>You press pause</b><br>they stop in the middle of the letter and look at you</td>
+    <td align="center"><img src="docs/pictures/break.webp" width="400" alt="Still Standing by Phoebe Bridgers. Nobody sings, and both animals are asleep on the Dock."><br><b>Two minutes of guitar</b><br>they doze off, and wake up before the singer does</td>
+    <td align="center"><img src="docs/pictures/pause.webp" width="400" alt="Kyoto by Phoebe Bridgers. The dachshund has stopped in the middle of a word and looks at you."><br><b>You press pause</b><br>they stop in the middle of the letter and look at you</td>
   </tr>
 </table>
 
-A new song begins with its title and its artist. A line is never cut and never scrolls. Only one that’s longer than your whole Dock goes over two rows, and it breaks where you’d take a breath.
-
-## Every song looks like itself
-
-<p align="center"><img src="docs/pictures/songs.webp" width="840" alt="Ten songs, each with its own painted scene, lettering and colors: Still Standing and Kyoto by Phoebe Bridgers, The Subway by Chappell Roan, Tonight by PinkPantheress, Everything Is Romantic by Charli XCX, Cowboy Like Me and Holy Ground by Taylor Swift, The Louvre by Lorde, Venice Bitch by Lana Del Rey, and Welcome to My Island by Caroline Polachek"></p>
-
-The paint is mixed from the album cover, and the lettering follows the genre. A thin outline keeps the words readable on any wallpaper.
-
-<p align="center"><img src="docs/pictures/lettering.webp" width="840" alt="Twelve kinds of lettering, from bookish to blackletter: Novel, Poem, Verse, Column, Essay, Sonnet, Butter, Valentine, Fable, Marquee, Opera and Gothic"></p>
+- **A new song** begins with its title and its artist. If the singing starts right away, they go in small letters on the right.
+- **With time to spare,** they walk back and clear the line on the way. Without, they hop off the Dock and on again at the left.
+- **A line is never cut** and never scrolls. Only one that’s longer than your whole Dock goes over two rows.
 
 ## Make it yours
 
@@ -82,7 +76,7 @@ The paint is mixed from the album cover, and the lettering follows the genre. A 
   </tr>
 </table>
 
-The small Dock at the top of the window shows every change right away.
+<p align="center"><img src="docs/pictures/lettering.webp" width="860" alt="Twelve kinds of lettering, from bookish to blackletter: Novel, Poem, Verse, Column, Essay, Sonnet, Butter, Valentine, Fable, Marquee, Opera and Gothic"></p>
 
 The pencil in the menu bar says what’s playing and where the lyrics came from. It also hides them, and it takes **a lyrics file of your own** for the song that’s on, as LRC or TTML.
 

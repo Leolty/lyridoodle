@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lyridoodle: two small animals draw the lyrics on your Dock</title>
 <meta name="description" content="A dachshund who is a pencil and a fox with a paintbrush for a tail live on your Dock. Play a song in Apple Music, and they draw every word as it’s sung. Free and open source, for Mac.">
-<meta name="theme-color" content="#a9dcec">
+<meta name="theme-color" content="#c2d5ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2c3645" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://leoii22.com/lyridoodle/">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
@@ -18,7 +19,6 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="page/fonts/fable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="page/scenes/kyoto.webp" as="image">
 <link rel="stylesheet" href="page/page.css">
 <link rel="modulepreload" href="page/animals.js">
 <link rel="modulepreload" href="page/coat.js">
@@ -31,21 +31,36 @@
 
 <main>
   <section class="hero" id="top">
-    <div class="walls" aria-hidden="true"><img src="page/scenes/kyoto.webp" alt=""></div>
     <header>
       <a class="mark" href="#top"><img src="icon.png" alt="" width="34" height="34">Lyridoodle</a>
-      <nav aria-label="Page"><a href="#pair">Meet them</a><a href="#any">Any song</a><a href="#line">Your own line</a><a href="#get">Get it</a><a href="https://github.com/Leolty/lyridoodle">GitHub</a></nav>
+      <nav aria-label="Page"><a href="#songs">Songs</a><a href="#pair">Meet them</a><a href="#line">Your own line</a><a href="#get">Get it</a><a href="https://github.com/Leolty/lyridoodle">GitHub</a></nav>
     </header>
-    <div class="intro">
-      <h1>They draw every word you hear</h1>
-      <p>A dachshund who is a pencil and a fox with a paintbrush for a tail live on your Dock. Play a song in Apple Music, and they draw the lyrics as they’re sung.</p>
-      <p class="buy"><a class="button" data-download href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg">Download for Mac</a><a class="button quiet" href="#line">Give them a line</a></p>
+    <div class="front">
+      <div class="intro">
+        <h1>They draw every word you hear</h1>
+        <p>Play a song in Apple Music. A dachshund who is a pencil and a fox with a paintbrush for a tail come out on your Dock, and draw the lyrics as they’re sung.</p>
+        <p class="buy"><a class="button" data-download href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg">Download for Mac</a><a class="button quiet" href="#line">Give them a line</a></p>
+      </div>
+      <div class="player" id="player" role="group" aria-label="Songs. Choose one, and they draw it.">
+        <div class="now">
+          <img alt="" width="480" height="480">
+          <div><strong></strong><span></span><div class="time"><b></b><i><em></em></i><b></b></div></div>
+          <button type="button" class="hold"></button>
+        </div>
+        <div class="queue"></div>
+      </div>
     </div>
     <div class="desk">
       <canvas class="stage" id="hero" role="img" aria-label="A dachshund and a fox take turns to draw the lines of a song above the Dock"></canvas>
-      <div class="dock" id="dock" role="group" aria-label="Songs. Choose one, and they draw it."></div>
+      <div class="dock" id="dock" aria-hidden="true"></div>
     </div>
     <img class="still" src="pictures/still.webp" alt="A dachshund writes a line of a song above the Dock with his nose, and a fox waits for her turn">
+  </section>
+
+  <section class="songs" id="songs">
+    <h2>The song picks the paint</h2>
+    <p class="say">The color comes from the album cover, and the lettering from the genre. Choose a song, and they draw it on the Dock.</p>
+    <div class="list"></div>
   </section>
 
   <section class="pair" id="pair">
@@ -69,23 +84,23 @@
     <h2>However the song goes</h2>
     <p class="say">They read the whole song before it starts, so nobody ever has to run after a word.</p>
     <div class="ways">
-      <article data-way="fast"><div class="view"><img src="page/scenes/tonight.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="Short lines follow each other quickly, and the next one waits above"></canvas><i></i></div><h3>Faster than you can read</h3><p>The next line waits just above, and drops into place. There’s no time to walk back, so they hop off the Dock and back on.</p></article>
-      <article data-way="held"><div class="view"><img src="page/scenes/venice.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="A word is held for a long time, and the paint stretches with it"></canvas><i></i></div><h3>One word that never ends</h3><p>The paint stretches for as long as the voice does. A slow song keeps its words on the screen until they’re really over.</p></article>
-      <article data-way="break"><div class="view"><img src="page/scenes/still.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="Nobody sings, and both animals fall asleep"></canvas><i></i></div><h3>Two minutes of guitar</h3><p>They look around, sit down and doze off. They’re back on their feet before the singer is.</p></article>
-      <article data-way="pause"><div class="view"><img src="page/scenes/cowboy.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="The music pauses in the middle of a word, and the dachshund looks up"></canvas><i></i></div><h3>You press pause</h3><p>They stop in the middle of the letter and look at you. Skip around as you like. They always know where they are.</p></article>
+      <article data-way="fast"><div class="view"><canvas class="stage" role="img" aria-label="Short lines follow each other quickly, and the next one waits above"></canvas><i></i></div><h3>Faster than you can read</h3><p>The next line waits just above, and drops into place. There’s no time to walk back, so they hop off the Dock and back on.</p></article>
+      <article data-way="held"><div class="view"><canvas class="stage" role="img" aria-label="A word is held for a long time, and the paint stretches with it"></canvas><i></i></div><h3>One word that never ends</h3><p>The paint stretches for as long as the voice does. A slow song keeps its words on the screen until they’re really over.</p></article>
+      <article data-way="break"><div class="view"><canvas class="stage" role="img" aria-label="Nobody sings, and both animals fall asleep"></canvas><i></i></div><h3>Two minutes of guitar</h3><p>They look around, sit down and doze off. They’re back on their feet before the singer is.</p></article>
+      <article data-way="pause"><div class="view"><canvas class="stage" role="img" aria-label="The music pauses in the middle of a word, and the dachshund looks up"></canvas><i></i></div><h3>You press pause</h3><p>They stop in the middle of the letter and look at you. Skip around as you like. They always know where they are.</p></article>
     </div>
   </section>
 
   <section class="own" id="line">
     <div class="board">
-      <img src="page/scenes/island.webp" alt="" loading="lazy">
+      
       <canvas class="stage" id="board" role="img" aria-label="They draw what you typed"></canvas>
       <i></i>
     </div>
     <div class="desk-top">
       <h2>Give them a line</h2>
-      <label class="write"><span>Words</span><textarea id="words" rows="2" maxlength="240" spellcheck="false">Tell me what you want to say
-We will write it as you sing</textarea></label>
+      <label class="write"><span>Words</span><textarea id="words" rows="2" maxlength="240" spellcheck="false">Tell us what to say
+We write as you sing</textarea></label>
       <div class="field"><span id="hands">Lettering</span><div class="hands" role="radiogroup" aria-labelledby="hands"></div></div>
       <div class="field two">
         <div><span id="paints">Paint</span><div class="paints" role="radiogroup" aria-labelledby="paints"></div></div>
