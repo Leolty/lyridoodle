@@ -52,7 +52,9 @@ extension Painter {
             edge=min(edge,77.-q.x);
             d=blend(brown,cream,soft(edge+ruffle,aa)*smoothstep(-20.,-8.,q.x));
         } else {
-            float edge=-2.-.0029*q.z*q.z-5.1*smoothstep(9.,30.,a)*(1.-smoothstep(38.,64.,a));
+            // Behind the cheek it runs on to a point instead of turning up.
+            float back=a+.7*max(0.,-4.-q.x);
+            float edge=-2.-.0029*back*back-5.1*smoothstep(9.,30.,a)*(1.-smoothstep(38.,64.,a));
             // It fades up the bridge of her nose.
             d=blend(orange,cream,soft(q.y-edge+ruffle,aa+9.*(1.-smoothstep(4.,24.,a)))*smoothstep(-5.,5.,q.x+26.+.6*min(0.,q.y+22.)*smoothstep(34.,62.,a)));
         }
@@ -66,11 +68,13 @@ extension Painter {
         float2 v=e.xy-a,w=b-a;
         float t=saturate(dot(v,w)/dot(w,w));
         if(!dog)rim=min(rim,length(v-w*t)-mix(3.,.46,t));
-        float open=smoothstep(.2,1.3,k.lids.x-k.lids.y);
+        // Once her lids meet over the glass, only the line between them is dark.
+        float gap=k.lids.x-k.lids.y;
+        float open=dog?smoothstep(.2,1.3,gap):smoothstep(1.0,1.2,gap);
         // Asleep it is one drooping line. Laughing, it arches.
         float x=e.x/APERTURE*(dog?.86:.80),arc=(.42-.90*k.mood.y+.35*k.mood.z)*(1.-x*x);
         float line=length(float2(max(0.,abs(x)-.80)*APERTURE*1.2,e.y-APERTURE*(.5*(k.lids.x+k.lids.y)+arc)));
-        float closed=soft(line-max(1.9,.45*aa),aa)*smoothstep(.45,.1,k.lids.x-k.lids.y);
+        float closed=soft(line-max(1.9,.45*aa),aa)*(dog?smoothstep(.45,.1,gap):smoothstep(1.2,1.0,gap));
         return max(soft(rim,aa)*open,closed)*step(dog?20.:8.,q.x);
     }
     Dye earDye(float3 c,constant Ear &e,float aa,float ruffle) {

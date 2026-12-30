@@ -58,7 +58,7 @@ extension Painter {
     #define RIM (dog?float3(63.5,5.4,34.6):float3(51.5,2.6,33.3))
     #define SOCKET (dog?float3(.924,.050,.379):float3(.896,.045,.442))
     #define BALL 44.4f
-    #define SUNK 39.4f
+    #define SUNK (dog?39.4f:40.4f)
     #define EYE (RIM-SOCKET*SUNK)
     #define APERTURE (dog?17.5f:16.9f)
     // Across towards the ear, up, and the distance from the middle of the ball.
@@ -117,7 +117,9 @@ extension Painter {
         float raise=q.z<0?k.lids.z:k.lids.w;
         // Flatten the skull around each eye, so the face tapers to the snout.
         float past=max(0.,e.x-17.);
-        float side=dot(m-RIM,SOCKET)-(dog?2.0:1.8)-min(.014*past*past,20.);
+        // The fox's two sides round into each other, so her brow has no crease.
+        float3 facet=float3(q.xy,dog?m.z:sqrt(q.z*q.z+90.));
+        float side=dot(facet-RIM,SOCKET)-(dog?2.0:1.8)-min((dog?.014:.007)*past*past,20.);
         if(dog) {
             d=egg(q-float3(-2,1,0),float3(74.29,70.5,74.97));
             d=carve(d,-side,9.);
@@ -129,19 +131,18 @@ extension Painter {
             cone=join(cone,egg(q-float3(91,-21.,0),float3(27,14.5,26.5)),10.);
             d=join(d,cone,15.);
         } else {
-            d=egg(q-float3(-3,5,0),float3(69.01,60.74,59.5));
-            d=carve(d,-side,9.);
-            d=join(d,egg(q-float3(6,-29.,0),float3(56.,37.4,82.)),13.);
-            // Cheek fur sweeps back into a soft point on each side.
-            float3 c=m;
-            float t=saturate((m.z-52.)/44.);
-            c.y+=3.*t*t;
-            d=join(d,stroke(c,float4(-1,-19,38,23.),float4(-17,-20.5,79.5,11.5)),16.);
+            // One volume. The skull runs down through broad temples into a
+            // cheek that tapers to a soft point, with no waist beside the eye.
+            d=egg(q-float3(-3,4,0),float3(67,61,69));
+            d=join(d,stroke(m,float4(3,-10,0,53),float4(-7,-20,76,15)),22.);
+            d=carve(d,-side,12.);
+            // The jaw tucks up as she stretches her nose to the line.
+            d=join(d,egg(q-float3(4,-27.5+14.*k.gaze.w,0),float3(50,36,78)),24.);
             // A small neat snout. The chin tucks in under the smile.
             float3 v=q*float3(1,1,.80);
             float snout=stroke(v,float4(38,-13,0,24.),float4(80,-15,0,11.8));
             snout=join(snout,egg(m-float3(69,-21.5,8.),float3(17.5,12.2,16.)),8.);
-            snout=join(snout,egg(q-float3(38,-31,0),float3(39,20.,38)),10.);
+            snout=join(snout,egg(q-float3(37,-29,0),float3(38,19,35)),10.);
             d=join(d,snout,12.);
         }
         // A lid fold and a soft brow above each eye.
@@ -149,8 +150,8 @@ extension Painter {
             float above=smoothstep(-6.,12.,e.y);
             float fold=rr-APERTURE-4.8,brow=rr-APERTURE-13.-2.5*raise;
             // The brow ends above the eye. Meeting in the middle, two of them scowl.
-            float apart=smoothstep(-15.,3.,e.x);
-            d-=above*(1.6*exp(-fold*fold*.085)+(dog?2.7:2.6)*apart*exp(-brow*brow*.019));
+            float apart=smoothstep(-15.,3.,e.x),aside=dog?1.:1.-.85*smoothstep(2.,24.,e.x);
+            d-=above*aside*(1.6*exp(-fold*fold*.085)+(dog?2.7:2.6)*apart*exp(-brow*brow*.019));
         }
         f.mouth=mouthAt(q,open);
         float deep=dog?2.6:6.;
@@ -197,7 +198,7 @@ extension Painter {
         float swell=leaf(c.x/L);
         float outer=(stroke(c*float3(1,1,1.7),float4(0,0,0,41.56),float4(L,0,0,15.5))-swell)*.60;
         if(outer>14.)return outer;
-        float cup=stroke(float3(c.xy,(c.z-37.-7.*saturate(1.-c.x/L))*1.25),float4(13,0,0,21.5),float4(L-8.,0,0,4.5))-swell;
+        float cup=stroke(float3(c.xy,(c.z-37.-14.*saturate(1.-.9*c.x/L))*1.25),float4(13,0,0,21.5),float4(L-8.,0,0,4.5))-swell;
         return carve(outer,cup*.74,4.);
     }
 
