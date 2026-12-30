@@ -1,0 +1,222 @@
+<!doctype html>
+<!-- The pictures of the README and the page, drawn by the page's own engine.
+     Open it through Tools/pictures.mjs. -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="/docs/page/page.css">
+<style>body { background: none; } </style>
+<body>
+<script type="module">
+import { DOG, FOX, Painter, pose, TILE } from "/docs/page/animals.js";
+import { estimate, sing } from "/docs/page/song.js";
+import { FACES, Stage, channels } from "/docs/page/stage.js";
+
+const folder = new URLSearchParams(location.search).get("songs") ?? "/docs/page";
+const songs = Object.fromEntries((await (await fetch(`${folder}/songs.json`)).json()).map(song =>
+  [song.id, { ...song, rows: song.lines.map(([from, to, text]) => ({ exact: false, tokens: estimate(text, from, to) })) }]));
+await Promise.all(["fable", "gothic", "butter", "butter-by", "valentine", "valentine-by", "marquee", "marquee-by", "opera"].map(f => document.fonts.load(`22px ${f}`)));
+const painter = new Painter(), RATIO = 2;
+const image = src => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = src; });
+const paper = (w, h) => {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [w * RATIO, h * RATIO];
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.scale(RATIO, RATIO);
+  return x;
+};
+const round = (x, l, t, w, h, r) => { x.beginPath(); x.roundRect(l, t, w, h, r); };
+
+/** A piece of a desk: the wallpaper, a Dock and a song at one moment. */
+class Desk {
+  constructor(song, { w, h, zoom = 1.5, inset = 60, dock = 56, icons = false, scene = song.id, focus = [.74, 1], size = 22, title = false, radius = 0, near = 1 }) {
+    Object.assign(this, { song, w, h, zoom, inset, dock, icons, scene, focus, radius, near });
+    this.canvas = document.createElement("canvas");
+    const wide = w - 2 * inset;
+    this.side = Math.min(40, inset / zoom);
+    this.stage = new Stage(this.canvas, painter, { ...song, title: title ? song.title : null, enters: title }, { width: wide / zoom, zoom, side: this.side, size, height: 130 });
+  }
+  async ready() {
+    this.wall = await image(`/docs/page/scenes/${this.scene}.webp`);
+    if (this.icons) this.tiles = await Promise.all([...Object.keys(songs).map(id => `/docs/page/scenes/${id}-sleeve.webp`), "/docs/icon.png"].map(image));
+    return this;
+  }
+  draw(ctx, t, x = 0, y = 0, options = {}) {
+    const { w, h, wall, inset, dock, zoom } = this, k = Math.max(w / wall.width, h / wall.height) * this.near;
+    ctx.save();
+    ctx.translate(x, y);
+    round(ctx, 0, 0, w, h, this.radius);
+    ctx.clip();
+    const ww = wall.width * k, wh = wall.height * k, put = () => ctx.drawImage(wall, (w - ww) * this.focus[0], (h - wh) * this.focus[1], ww, wh);
+    put();
+    const top = h - dock, low = this.icons ? dock - 10 : dock + 20;
+    ctx.save();
+    round(ctx, inset, top, w - 2 * inset, low, this.icons ? 20 : 15);
+    ctx.clip();
+    ctx.filter = `blur(${11 * RATIO}px)`;
+    put();
+    ctx.filter = "none";
+    ctx.fillStyle = this.song.dark ? "rgba(38,28,58,.36)" : "rgba(255,255,255,.36)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(255,255,255,.34)";
+    round(ctx, inset + .5, top + .5, w - 2 * inset - 1, low - 1, this.icons ? 20 : 15);
+    ctx.stroke();
+    if (this.icons) {
+      const size = low * .77, gap = (w - 2 * inset - this.tiles.length * size) / (this.tiles.length + .4);
+      this.tiles.forEach((tile, i) => {
+        ctx.save();
+        const l = inset + gap * .7 + i * (size + gap), last = i === this.tiles.length - 1, more = last ? size * .1 : 0;
+        if (!last) { round(ctx, l, top + (low - size) / 2, size, size, size * .23); ctx.clip(); }
+        ctx.drawImage(tile, l - more, top + (low - size) / 2 - more, size + 2 * more, size + 2 * more);
+        ctx.restore();
+      });
+    }
+    this.stage.fading = 0;
+    this.stage.draw(t, options);
+    const cw = this.canvas.width / this.stage.scale * zoom, ch = this.canvas.height / this.stage.scale * zoom;
+    ctx.drawImage(this.canvas, inset - this.side * zoom, top + TILE.baseline * zoom - ch, cw, ch);
+    ctx.restore();
+  }
+}
+const during = (song, line, part) => song.lines[line][0] + (song.lines[line][1] - song.lines[line][0]) * part;
+const out = async (canvas, quality = .86, type = "image/webp") => {
+  const blob = await new Promise(done => canvas.toBlob(done, type, quality));
+  return new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(blob); });
+};
+const headline = (ctx, text, x, y, size, color) => {
+  ctx.font = `${size}px fable`;
+  ctx.fillStyle = color;
+  text.forEach((line, i) => ctx.fillText(line, x, y + i * size * .98));
+};
+
+window.pictures = {
+  /** The top of the README. */
+  async banner() {
+    const ctx = paper(1200, 520), song = songs.kyoto;
+    const desk = await new Desk(song, { w: 1200, h: 520, zoom: 1.75, inset: 130, dock: 84, icons: true, radius: 24, focus: [.7, .84] }).ready();
+    desk.draw(ctx, during(song, 2, .5));
+    headline(ctx, ["Lyridoodle"], 70, 128, 104, "#1f2a3c");
+    return out(ctx.canvas);
+  },
+  /** What a shared link shows, and the page where WebGL is missing. */
+  async card() {
+    const ctx = paper(600, 315), song = songs.venice;
+    const desk = await new Desk(song, { w: 600, h: 315, zoom: 1, inset: 40, dock: 46, size: 18, icons: true, focus: [.8, .9] }).ready();
+    desk.draw(ctx, during(song, 3, .5));
+    headline(ctx, ["They draw", "every word", "you hear"], 34, 62, 47, "#1f2a3c");
+    return out(ctx.canvas, .9, "image/jpeg");
+  },
+  /** Behind the icons of the disk image. */
+  async disk() {
+    const ctx = paper(600, 400), rows = sing(["Drop me over there, will you?"], { from: 1, pace: .1 });
+    const desk = await new Desk({ ...songs.romantic, rows }, { w: 600, h: 400, zoom: 1, inset: 60, dock: 30, size: 20, focus: [0, 0], near: 1.35 }).ready();
+    desk.draw(ctx, 2.6);
+    // One stroke from the app to the folder.
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255,255,255,.95)";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(256, 188);
+    ctx.bezierCurveTo(282, 158, 316, 160, 342, 182);
+    ctx.moveTo(324, 185);
+    ctx.lineTo(343, 183);
+    ctx.lineTo(341, 164);
+    ctx.stroke();
+    return out(ctx.canvas, 1, "image/png");
+  },
+  async still() {
+    const ctx = paper(1440, 900), song = songs.kyoto;
+    const desk = await new Desk(song, { w: 1440, h: 900, zoom: 1.4, inset: 236, dock: 88, icons: true, focus: [.74, 1] }).ready();
+    desk.draw(ctx, during(song, 2, .5));
+    return out(ctx.canvas, .7);
+  },
+  /** All ten songs. */
+  async songs() {
+    const w = 590, h = 208, gap = 20, ctx = paper(2 * w + gap, 5 * h + 4 * gap), all = Object.values(songs);
+    const moment = { kyoto: [2, .5], subway: [1, .6], louvre: [0, .66], cowboy: [3, .5], tonight: [1, .45], romantic: [3, .7], still: [1, .5], venice: [2, .6], holy: [1, .55], island: [1, .5] };
+    for (const [i, song] of all.entries()) {
+      const desk = await new Desk(song, { w, h, zoom: 1, inset: 18, dock: 24, radius: 18, focus: [.78, .8], size: song.id === "tonight" && folder !== "/docs/page" ? 15 : 18 }).ready();
+      const x = (i % 2) * (w + gap), y = (i >> 1) * (h + gap);
+      desk.draw(ctx, during(song, ...moment[song.id]), x, y);
+      ctx.save();
+      ctx.shadowColor = song.dark ? "rgba(10,5,30,.55)" : "rgba(255,255,255,.7)";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = song.dark ? "#fffaf0" : "#1f2a3c";
+      ctx.font = "600 17px system-ui";
+      ctx.fillText(song.title, x + 22, y + 34);
+      ctx.font = "400 14px system-ui";
+      ctx.fillText(song.artist, x + 22, y + 54);
+      ctx.restore();
+    }
+    return out(ctx.canvas, .84);
+  },
+  /** One of them, up close. */
+  portrait(who, look = {}) {
+    const ctx = paper(400, 232), paint = channels(who === DOG ? "#43d3ff" : "#ff83ac").map(c => c / 255);
+    const made = painter.draw(pose({ artist: who, clock: 1.2, travel: 11, ...look }), 400 / TILE.width * RATIO, paint, true);
+    ctx.drawImage(made.from, made.x, made.y, made.w, made.h, 0, 232 - made.h / RATIO, 400, made.h / RATIO);
+    return out(ctx.canvas, .9);
+  },
+  pencil: () => window.pictures.portrait(DOG),
+  brush: () => window.pictures.portrait(FOX),
+  /** Fast, held, silent and paused. */
+  async moment(name) {
+    const view = { w: 420, h: 190, zoom: .8, inset: 14, dock: 24, radius: 16, size: 22 }, ctx = paper(view.w, view.h);
+    const line = (face, paint, dark, id, rows) => ({ face, paint, dark, id, rows });
+    const spec = {
+      fast: [line("Butter", ["#ff9fcb", "#ffc6a6"], true, "tonight", sing(["Talk so fast the words fall", "Blink and you have lost the thread", "No one here can stop for air"], { from: 1, pace: .042, breath: .02 })), 1.9],
+      held: [line("Valentine", ["#ffcf8f", "#ffa3ac"], false, "venice", [{ exact: true, tokens: [["And ", .5], ["the ", .35], ["sea ", 3.4], ["goes ", .7], ["on", 4]].reduce((all, [text, long]) => { const start = all.at(-1)?.end ?? 1; return [...all, { text, start, end: start + long }]; }, []) }]), 3.55],
+      break: [line("Verse", ["#a5cbff", "#d4dcff"], true, "still", [...sing(["Take it away, guitar"], { from: 0, pace: .09 }), ...sing(["Good morning, everyone"], { from: 24, pace: .09 })]), 14.6],
+      pause: [line("Gothic", ["#ffd07a", "#fff0a8"], true, "cowboy", sing(["Hold that thought a little while"], { from: .6, pace: .1 })), 2.1, { paused: .9 }],
+    }[name];
+    (await new Desk(spec[0], view).ready()).draw(ctx, spec[1], 0, 0, spec[2]);
+    return out(ctx.canvas);
+  },
+  fast: () => window.pictures.moment("fast"),
+  held: () => window.pictures.moment("held"),
+  break: () => window.pictures.moment("break"),
+  pause: () => window.pictures.moment("pause"),
+  /** All twelve hands. */
+  async lettering() {
+    const names = Object.keys(FACES), w = 380, h = 74, ctx = paper(3 * w, 4 * h + 10), paints = Object.values(songs);
+    round(ctx, 0, 0, 3 * w, 4 * h + 10, 20);
+    ctx.clip();
+    ctx.drawImage(await image("/docs/page/scenes/still.webp"), 0, 40, 900, 240, 0, 0, 3 * w, 4 * h + 10);
+    const { makeStyle } = await import("/docs/page/stage.js");
+    names.forEach((face, i) => {
+      const song = paints[i % paints.length], c = document.createElement("canvas"), zoom = 1.25;
+      const style = makeStyle({ face, paint: song.paint }), long = style.measure("Sing it again") / .62;
+      const desk = new Stage(c, painter, { face, paint: song.paint, rows: [{ exact: false, tokens: estimate("Sing it again", 0, 1) }] }, { width: 400, zoom, side: 0 });
+      desk.painter = { lost: true };
+      desk.draw(.62);
+      const x = (i % 3) * w, y = (i / 3 | 0) * h, s = desk.scale;
+      ctx.drawImage(c, (105 - 8) * s, c.height - (9 + 40 + 36) * s, 270 * s, 56 * s, x + 26, y + 6, 270 * zoom, 56 * zoom);
+      ctx.font = "500 12px system-ui";
+      ctx.fillStyle = "rgba(255,250,240,.72)";
+      ctx.fillText(face, x + 38, y + 74);
+    });
+    return out(ctx.canvas);
+  },
+  /** One song from the title to the last line, frame by frame. */
+  async film(id, count, i) {
+    const w = 840, h = 300;
+    const { ctx, desk, song } = this.reel ??= await (async () => {
+      const song = songs[id];
+      return { song, ctx: Object.assign(paper(w, h), {}), desk: await new Desk(song, { w, h, zoom: 1.28, inset: 40, dock: 40, title: true, radius: 0, focus: [.75, .86] }).ready() };
+    })();
+    ctx.clearRect(0, 0, w, h);
+    desk.draw(ctx, i / count.rate);
+    const small = document.createElement("canvas");
+    [small.width, small.height] = [w * 1.25, h * 1.25];
+    const pen = small.getContext("2d");
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(ctx.canvas, 0, 0, small.width, small.height);
+    return { end: song.lines.at(-1)[1] + 1.8, data: await out(small, .95, "image/jpeg") };
+  },
+  buttons: {
+    download: `<a class="button" style="font-size:20px">Download for Mac</a>`,
+    play: `<a class="button quiet" style="font-size:20px">Try it on the page</a>`,
+  },
+};
+window.set = true;
+</script>

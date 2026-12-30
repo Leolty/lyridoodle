@@ -1,118 +1,127 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lyridoodle for Mac</title>
-<meta name="description" content="A pencil dachshund and a paintbrush fox draw the words to your music on the Mac Dock.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyridoodle: two small animals draw the lyrics on your Dock</title>
+<meta name="description" content="A dachshund who is a pencil and a fox with a paintbrush for a tail live on your Dock. Play a song in Apple Music, and they draw every word as it’s sung. Free and open source, for Mac.">
+<meta name="theme-color" content="#a9dcec">
+<link rel="canonical" href="https://leoii22.com/lyridoodle/">
 <link rel="icon" href="icon.png">
-<style>
-*{box-sizing:border-box}
-body{background:#fffaf2;color:#352743;margin:0;font:17px/1.57 -apple-system,BlinkMacSystemFont,sans-serif}
-header{overflow:hidden;text-align:center;background:radial-gradient(ellipse at 45% 130%,#ffc981 0%,transparent 51%),linear-gradient(175deg,#181635,#3c3273 45%,#996fc0 72%,#ef9b98);color:#fff8ea;position:relative;isolation:isolate;padding:28px 16px 40px;border-radius:0 0 55% 55%/0 0 5% 5%}
-#sky{position:absolute;inset:0;pointer-events:none;z-index:-1}
-#sky i{position:absolute;border-radius:100%;background:#fff1bf}
-#sky .glow{clip-path:polygon(50% 0,62% 39%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 39%);height:21px;width:15px;filter:drop-shadow(0 0 7px gold)}
-nav{max-width:940px;display:flex;align-items:center;justify-content:space-between;margin:0 auto 35px;font-size:14px;font-weight:600}
-nav span{display:flex;align-items:center;gap:7px}
-nav img{width:46px;height:46px}
-a{color:inherit;text-underline-offset:4px}
-h1,h2,button{font-family:ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
-h1{font-size:clamp(50px,10vw,104px);letter-spacing:-.033em;line-height:1;margin:0;font-weight:900}
-h1 em{position:relative;font-style:normal;color:#7fe2ff}
-h1 svg{position:absolute;left:4%;bottom:-4%;width:103%;overflow:visible}
-header p{font-size:clamp(17px,2vw,22px);margin:28px auto 15px;line-height:1.4}
-#stage{width:min(850px,100%);margin:auto}
-#scene{display:block;width:100%;height:auto;position:relative;z-index:1}
-#dock{margin:-1.72% auto 30px;background:#fff2f157;border:1px solid #fffb;padding:1% 1.3%;box-shadow:inset 0 -3px 9px #fff2,0 14px 24px #44204226;display:flex;justify-content:space-around;border-radius:3.6% / 38%}
-#dock svg{width:6%;display:block;filter:drop-shadow(0 1px 2px #40204d58);border-radius:26%}
-button{font-weight:700;font-size:15px;background:#342052e0;color:#fffaf3;border-radius:40px;border:1px solid #fff6;box-shadow:0 3px 6px #55427416;cursor:pointer;padding:10px 21px}
-button:hover{background:#32204d}
-article{max-width:780px;margin:55px auto 65px;display:grid;grid-template-columns:1fr 1fr;gap:24px 56px;padding:0 27px}
-h2{font-size:26px;line-height:1.2;margin:0 0 9px;font-weight:800;letter-spacing:-.03em}
-p{margin:0}
-article p{color:#5a4960}
-.sample{grid-column:1/-1;text-align:center;padding:27px 0 0;border-top:1px solid #30233728;margin-top:11px}
-.sample p{font-size:16px;max-width:475px;margin:auto}
-.choices{display:flex;justify-content:center;gap:6px;margin:18px 0}
-.choices button{background:transparent;color:#4e3c67;border:1px solid #ded1e7;padding:8px min(4vw,21px);font-size:14px;box-shadow:none}
-.choices button:hover{background:#ede4f5}
-.choices button[aria-pressed=true]{color:white;background:#513979;border-color:#513979}
-figure{margin:0 auto;max-width:560px;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 14% 180%,#ffdab0,transparent 65%),linear-gradient(167deg,#292450,#574488 45%,#d2859d);position:relative}
-figure:before{content:"";position:absolute;width:3px;height:3px;top:16%;left:13%;border-radius:50%;background:#ffecce;box-shadow:74px -9px #ffffff70,132px -3px #ffffff70,170px 0 #ffffff60,210px -10px #ffecd8a0,267px 6px #ffffff70,369px 1px #ffffff70,412px 19px #ffeed8,456px -2px #ffffff70}
-figure img{display:block;width:100%;height:auto;position:relative}
-figcaption{position:relative;margin-top:-1.79%;border-top:1px solid #ffeab6a8;background:#2d2444;color:#fff6ed;font-size:13px;line-height:34px;font-weight:550}
-footer{border-top:1px solid #30233728;padding-top:23px;margin-top:10px;grid-column:1/-1;font-size:14px;color:#604f66}
-summary{font-weight:650;cursor:pointer}
-details p{margin-top:8px}
-@media(max-width:620px){#sky .glow{width:6px;height:8px;opacity:.5!important}header{padding:16px 10px 33px}article{grid-template-columns:1fr;margin-top:33px;gap:30px}nav{margin-bottom:43px}header p{max-width:300px;margin:25px auto 20px}#dock{margin-bottom:28px}h1{font-size:15vw}}
-</style>
-<header>
-  <div id="sky" aria-hidden="true"></div>
-  <nav><span><img src="icon.png" alt="">For Mac</span><a href="#about">How it works</a></nav>
-  <h1>Lyri<em>doodle<svg viewBox="0 0 300 18" aria-hidden="true"><path d="M2 15 Q80 -4 222 10 C259 16 288 6 278 3 S252 25 298 10" stroke="#7fe2ff" stroke-width="4" stroke-linecap="round" fill="none"/></svg></em></h1>
-  <p>Two little animals draw your lyrics on the Dock.</p>
-  <div id="stage">
-    <img id="scene" src="still.png" width="1100" height="188" alt="A dachshund writes with his nose. A fox takes the next line with her tail.">
-    <div id="dock" aria-hidden="true"></div>
-  </div>
-  <button id="nap" type="button">Let them nap</button>
-</header>
-<article id="about">
-  <section><h2>Follow the nose</h2>
-  <p>Play a song in Apple Music. A very long pencil with very short legs trots along under each word. On long notes, he stretches to sing along.</p></section>
-  <section><h2>Watch the tail</h2>
-  <p>When the Dock runs out, the fox starts again on the left. Her tail paints the new line while a little pink eraser tidies up the old one.</p></section>
-  <section class="sample">
-    <h2>One song, one color</h2>
-    <p>Each song gets its own paint. Let the lettering follow the genre, or keep a favorite. Try four songs we made up.</p>
-    <div class="choices" role="group" aria-label="Sample genre">
-      <button type="button" aria-pressed="true" data-look="Rounded · Lagoon">Pop</button>
-      <button type="button" aria-pressed="false" data-look="Journal · Honey">Folk</button>
-      <button type="button" aria-pressed="false" data-look="Novel · Iris">Jazz</button>
-      <button type="button" aria-pressed="false" data-look="Poster · Peony">Rock</button>
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://leoii22.com/lyridoodle/">
+<meta property="og:title" content="Lyridoodle: two small animals draw the lyrics on your Dock">
+<meta property="og:description" content="Play a song in Apple Music, and a dachshund and a fox draw every word as it’s sung. Pick a song on the page and watch them.">
+<meta property="og:image" content="https://leoii22.com/lyridoodle/page/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="page/fonts/fable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="page/scenes/kyoto.webp" as="image">
+<link rel="stylesheet" href="page/page.css">
+<link rel="modulepreload" href="page/animals.js">
+<link rel="modulepreload" href="page/coat.js">
+<link rel="modulepreload" href="page/song.js">
+<link rel="modulepreload" href="page/stage.js">
+<script>document.documentElement.classList.add("live");</script>
+<script type="module" src="page/page.js"></script>
+</head>
+<body>
+
+<main>
+  <section class="hero" id="top">
+    <div class="walls" aria-hidden="true"><img src="page/scenes/kyoto.webp" alt=""></div>
+    <header>
+      <a class="mark" href="#top"><img src="icon.png" alt="" width="34" height="34">Lyridoodle</a>
+      <nav aria-label="Page"><a href="#pair">Meet them</a><a href="#any">Any song</a><a href="#line">Your own line</a><a href="#get">Get it</a><a href="https://github.com/Leolty/lyridoodle">GitHub</a></nav>
+    </header>
+    <div class="intro">
+      <h1>They draw every word you hear</h1>
+      <p>A dachshund who is a pencil and a fox with a paintbrush for a tail live on your Dock. Play a song in Apple Music, and they draw the lyrics as they’re sung.</p>
+      <p class="buy"><a class="button" data-download href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg">Download for Mac</a><a class="button quiet" href="#line">Give them a line</a></p>
     </div>
-    <figure><img src="pop.png" width="1004" height="188" alt="A moon inside my shoe" loading="lazy"><figcaption aria-live="polite">Rounded · Lagoon</figcaption></figure>
+    <div class="desk">
+      <canvas class="stage" id="hero" role="img" aria-label="A dachshund and a fox take turns to draw the lines of a song above the Dock"></canvas>
+      <div class="dock" id="dock" role="group" aria-label="Songs. Choose one, and they draw it."></div>
+    </div>
+    <img class="still" src="pictures/still.webp" alt="A dachshund writes a line of a song above the Dock with his nose, and a fox waits for her turn">
   </section>
-  <footer>
-    <details><summary>Setup, timing and privacy</summary>
-    <p>Lyridoodle uses macOS 14 or later and a visible Dock along the bottom of your screen. Open Settings from the pencil in the menu bar and turn on Follow Apple Music. The silent rehearsal above uses original words.</p>
-    <p>Only the song title and artist go to LRCLIB. Lyridoodle searches the AMLL catalog on your Mac and requests matching files from GitHub. Genre, song length and playback position stay on your Mac.</p>
-    <p>When only line timing is available, word timing is estimated. Some recordings have no timed lyrics.</p></details>
-  </footer>
-</article>
-<script>
-const choices=document.querySelectorAll('.choices button')
-const example=document.querySelector('figure img')
-for(const [i,choice] of choices.entries()){
- choice.onclick=()=>{
-  for(const item of choices)item.setAttribute('aria-pressed',String(choice===item))
-  example.src=choice.textContent.toLowerCase()+'.png'
-  example.alt=i%2?'A star beneath your paw':'A moon inside my shoe'
-  document.querySelector('figcaption').textContent=choice.dataset.look
- }
-}
-const sky=document.querySelector('#sky')
-for(let i=0;i<124;i++){
- const star=document.createElement('i')
- const x=(i*31.198)%100,y=(i*i*0.773+17)%100
- if(x>20&&x<80&&y>13&&y<86)continue
- star.style.cssText='left:'+x+'%;top:'+y+'%;opacity:'+(0.36+i%7*.106)
- if(i%6===0)star.className='glow'
- else star.style.height=star.style.width=(1+i%3)+'px'
- sky.append(star)
-}
-const colors=['63cafa','ff966e','b593fa','65d388','ffce53','5599ff','f66b95','56cccd','f78c68','787de9','ffa6ba','72beed','b887f8','99abca']
-const glyphs=['M8 22q8 7 16 0M11 11v3m10-3v3','M16 8l8 8-8 8-8-8z','M8 11h16m-16 5h16m-16 5h10','M10 23q-9-14 7-14t4 13l-9 3','M16 7v18M7 16h18m-15-6 12 12m0-12L10 22','M6 11l10 8 10-8M6 10h20v13H6z','M14 22V10l9-2v12m-9 2a3 2 0 1 0 0 .1m9-2a3 2 0 1 0 0 .1','M8 21l6-7 5 4 5-9','M17 24C-4 10 15 5 16 13 22 3 34 13 17 24Z','M9 22l14-12-4 13-3-6-7-2 14-5','M8 16q0-15 8 0t8 0q0-15-8 0t-8 0','M16 6v20m-7-5V11m14 12V9','M9 8l16 8-16 8z','M8 10h16m-13 3 1 11h8l1-11M14 7h4']
-document.querySelector('#dock').innerHTML=colors.map((c,i)=>'<svg viewBox="0 0 32 32"><rect width="32" height="32" fill="#'+c+'"/><path d="'+glyphs[i]+'" stroke="white" stroke-width="2.35" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>').join('')
-const scene=document.querySelector('#scene'),button=document.querySelector('#nap'),still=matchMedia('(prefers-reduced-motion: reduce)')
-let asleep=false
-function paint(){
- scene.src=asleep?(still.matches?'asleep.png':'nap.webp'):(still.matches?'still.png':'demo.webp')
- scene.alt=asleep?'Both animals are asleep on the Dock.':"A dachshund writes with his nose. A fox takes the next line with her tail."
- button.textContent=asleep?'Wake them up':'Let them nap'
-}
-button.onclick=()=>{asleep=!asleep;paint()}
-still.onchange=paint
-paint()
-</script>
+
+  <section class="pair" id="pair">
+    <h2>A pencil and a brush</h2>
+    <p class="say">They take turns, one row each. Whoever has finished erases the row on the way back, and leaves the other one in peace. Drag them to see them from the other side.</p>
+    <div class="portraits">
+      <figure data-who="pencil">
+        <canvas role="img" aria-label="The dachshund. His nose is the tip of a pencil, and there is an eraser on his tail."></canvas>
+        <figcaption><h3>He writes with his nose</h3><p>And corrects with his tail. The tip of his nose is on the word that is being sung, always. On a long note he stretches and shuts his eyes.</p></figcaption>
+        <div class="moves"></div>
+      </figure>
+      <figure data-who="brush">
+        <canvas role="img" aria-label="The fox. Her tail is a paintbrush, dipped in the color of the song."></canvas>
+        <figcaption><h3>She doesn’t need to look</h3><p>Her tail does the painting, and dusts the row away when it’s over. She’d rather see if you’re still listening.</p></figcaption>
+        <div class="moves"></div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="any" id="any">
+    <h2>However the song goes</h2>
+    <p class="say">They read the whole song before it starts, so nobody ever has to run after a word.</p>
+    <div class="ways">
+      <article data-way="fast"><div class="view"><img src="page/scenes/tonight.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="Short lines follow each other quickly, and the next one waits above"></canvas><i></i></div><h3>Faster than you can read</h3><p>The next line waits just above, and drops into place. There’s no time to walk back, so they hop off the Dock and back on.</p></article>
+      <article data-way="held"><div class="view"><img src="page/scenes/venice.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="A word is held for a long time, and the paint stretches with it"></canvas><i></i></div><h3>One word that never ends</h3><p>The paint stretches for as long as the voice does. A slow song keeps its words on the screen until they’re really over.</p></article>
+      <article data-way="break"><div class="view"><img src="page/scenes/still.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="Nobody sings, and both animals fall asleep"></canvas><i></i></div><h3>Two minutes of guitar</h3><p>They look around, sit down and doze off. They’re back on their feet before the singer is.</p></article>
+      <article data-way="pause"><div class="view"><img src="page/scenes/cowboy.webp" alt="" loading="lazy"><canvas class="stage" role="img" aria-label="The music pauses in the middle of a word, and the dachshund looks up"></canvas><i></i></div><h3>You press pause</h3><p>They stop in the middle of the letter and look at you. Skip around as you like. They always know where they are.</p></article>
+    </div>
+  </section>
+
+  <section class="own" id="line">
+    <div class="board">
+      <img src="page/scenes/island.webp" alt="" loading="lazy">
+      <canvas class="stage" id="board" role="img" aria-label="They draw what you typed"></canvas>
+      <i></i>
+    </div>
+    <div class="desk-top">
+      <h2>Give them a line</h2>
+      <label class="write"><span>Words</span><textarea id="words" rows="2" maxlength="240" spellcheck="false">Tell me what you want to say
+We will write it as you sing</textarea></label>
+      <div class="field"><span id="hands">Lettering</span><div class="hands" role="radiogroup" aria-labelledby="hands"></div></div>
+      <div class="field two">
+        <div><span id="paints">Paint</span><div class="paints" role="radiogroup" aria-labelledby="paints"></div></div>
+        <label><span>Speed</span><input id="pace" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="How fast it is sung"></label>
+      </div>
+      <p class="aside">In the app, the paint comes from the album cover and the lettering from the genre. You can choose both yourself.</p>
+    </div>
+  </section>
+
+  <section class="manners" id="manners">
+    <h2>Good company</h2>
+    <dl>
+      <div><dt>Nothing but the words</dt><dd>There’s no player, no playlist and no dark box behind the text. A thin outline keeps every line readable on any wallpaper.</dd></div>
+      <div><dt>Never in your way</dt><dd>Clicks go straight through. Words fade around your pointer, and the animals climb over your magnified icons.</dd></div>
+      <div><dt>Nothing is cut</dt><dd>A line never scrolls and never ends in dots. Only a line that is longer than your whole Dock goes over two rows.</dd></div>
+      <div><dt>Asleep when you are</dt><dd>When the music stops they walk off, and there’s nothing left to draw. On an M1 Pro, Lyridoodle takes about <b>7% of one core</b> while they write and less than <b>0.3%</b> once they’ve gone.</dd></div>
+      <div><dt>What it sends</dt><dd>To find the lyrics, Lyridoodle sends the title and the artist to <a href="https://lrclib.net">LRCLIB</a>, and to LyricsDB if you switch that on. The AMLL collection is searched on your Mac. It sends <b>nothing else</b>, and has no account and no statistics.</dd></div>
+      <div><dt>What it needs</dt><dd>macOS 14 or later, Apple Music, and a Dock at the bottom that stays on the screen. It runs on Apple silicon and Intel.</dd></div>
+    </dl>
+  </section>
+
+  <section class="get" id="get">
+    <canvas id="bed" role="img" aria-label="Both animals are asleep"></canvas>
+    <h2>Let them move in</h2>
+    <ol>
+      <li><p><a class="button" data-download href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg">Download for Mac</a></p><p>Drag Lyridoodle into your Applications folder. It’s free.</p></li>
+      <li><p><b>Open it</b></p><p>The first time, macOS says that it can’t check the app. Click <b>Done</b>, open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p></li>
+      <li><p><b>Turn on Follow Apple Music</b></p><p>macOS asks once if Lyridoodle may talk to Music. Say yes, play a song, and look at your Dock.</p></li>
+    </ol>
+    <p class="aside">Apple checks apps only for developers with a paid membership, and Lyridoodle doesn’t have one. GitHub builds every release from the public source code. You can also <a href="https://github.com/Leolty/lyridoodle#building">build it yourself</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Built by <a href="https://claude.com/claude-code">Claude Code</a> (Opus 5.6), directed by <a href="https://github.com/Leolty">Leolty</a>. <a href="https://github.com/Leolty/lyridoodle">Source on GitHub</a>, MIT License.</p>
+  <p>From the same house: <a href="https://leoii22.com/purrsor/">Purrsor</a>, a cat that chases your mouse pointer, <a href="https://leoii22.com/pawgress/">Pawgress</a>, three creatures that watch your agents, and <a href="https://leoii22.com/quitsy/">Quitsy</a>, a spider that shows what your Mac has been hanging on to.</p>
+</footer>
+</body>
 </html>
