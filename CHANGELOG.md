@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Whoever has finished no longer sits where the last line is being written.
+- No more specks around their heads on displays that aren’t Retina.
+- The disk image shows the desktop, with an arrow to your Applications folder.
+
 ## 1.0.0
 
 The first version.
