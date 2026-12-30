@@ -135,7 +135,7 @@ window.pictures = {
     const w = 590, h = 208, gap = 20, ctx = paper(2 * w + gap, 5 * h + 4 * gap), all = Object.values(songs);
     const moment = { kyoto: [2, .5], subway: [1, .6], louvre: [0, .66], cowboy: [3, .5], tonight: [1, .45], romantic: [3, .7], still: [1, .5], venice: [2, .6], holy: [1, .55], island: [1, .5] };
     for (const [i, song] of all.entries()) {
-      const desk = await new Desk(song, { w, h, zoom: 1, inset: 18, dock: 24, radius: 18, focus: [.78, .8], size: song.id === "tonight" && folder !== "/docs/page" ? 15 : 18 }).ready();
+      const desk = await new Desk(song, { w, h, zoom: 1, inset: 18, dock: 24, radius: 18, focus: [.78, .8], size: ["tonight", "louvre", "holy"].includes(song.id) ? 15 : 18 }).ready();
       const x = (i % 2) * (w + gap), y = (i >> 1) * (h + gap);
       desk.draw(ctx, during(song, ...moment[song.id]), x, y);
       ctx.save();
@@ -164,7 +164,7 @@ window.pictures = {
     const view = { w: 420, h: 190, zoom: .8, inset: 14, dock: 24, radius: 16, size: 22 }, ctx = paper(view.w, view.h);
     const line = (face, paint, dark, id, rows) => ({ face, paint, dark, id, rows });
     const spec = {
-      fast: [line("Butter", ["#ff9fcb", "#ffc6a6"], true, "tonight", sing(["Talk so fast the words fall", "Blink and you have lost the thread", "No one here can stop for air"], { from: 1, pace: .042, breath: .02 })), 1.9],
+      fast: [line("Butter", ["#ff9fcb", "#ffc6a6"], true, "tonight", sing(["Talk so fast the words fall", "Blink and you lose the thread", "No one here can stop for air"], { from: 1, pace: .042, breath: .02 })), 1.9],
       held: [line("Valentine", ["#ffcf8f", "#ffa3ac"], false, "venice", [{ exact: true, tokens: [["And ", .5], ["the ", .35], ["sea ", 3.4], ["goes ", .7], ["on", 4]].reduce((all, [text, long]) => { const start = all.at(-1)?.end ?? 1; return [...all, { text, start, end: start + long }]; }, []) }]), 3.55],
       break: [line("Verse", ["#a5cbff", "#d4dcff"], true, "still", [...sing(["Take it away, guitar"], { from: 0, pace: .09 }), ...sing(["Good morning, everyone"], { from: 24, pace: .09 })]), 14.6],
       pause: [line("Gothic", ["#ffd07a", "#fff0a8"], true, "cowboy", sing(["Hold that thought a little while"], { from: .6, pace: .1 })), 2.1, { paused: .9 }],

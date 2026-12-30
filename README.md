@@ -47,7 +47,7 @@ They read the whole song before it starts, so nobody has to run after a word.
     <td align="center" width="50%"><img src="docs/pictures/held.webp" width="400" alt="One word is held, and the dachshund stretches with his eyes shut"><br><b>One word that never ends</b><br>the paint stretches for as long as the voice does</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/pictures/break.webp" width="400" alt="Both animals are asleep on the Dock"><br><b>Two minutes of guitar</b><br>they doze off, and they’re up again before the singer is</td>
+    <td align="center"><img src="docs/pictures/break.webp" width="400" alt="Both animals are asleep on the Dock"><br><b>Two minutes of guitar</b><br>they doze off, and wake up before the singer does</td>
     <td align="center"><img src="docs/pictures/pause.webp" width="400" alt="The dachshund has stopped in the middle of a word and looks at you"><br><b>You press pause</b><br>they stop in the middle of the letter and look at you</td>
   </tr>
 </table>
