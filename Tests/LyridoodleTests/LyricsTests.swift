@@ -96,6 +96,6 @@ import Testing
     let pose = Pose.partner(s.cue(at: t), score: s, clock: t)
     let point = pose.bones()[pose.artist == .pencil ? 22 : 15].end
     #expect(abs(point.y + point.w - 40) < 0.12)
-    #expect(abs(pose.center + Double(point.x * cos(pose.yaw)) - pose.eraser) < 0.15)
+    #expect(abs(pose.center + Double(pose.across(point)) - pose.eraser) < 0.15)
   }
 }

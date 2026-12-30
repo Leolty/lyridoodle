@@ -137,7 +137,7 @@ extension Pose {
       let progress = ease((fraction - 0.32) / 0.28)
       let fade = 1 - ease((fraction - 0.05) / 0.27)
       let arrive = ease((fraction - 0.60) / 0.29)
-      let mark = score.home + (buddy.artist == .pencil ? -39.0 : 19.0)
+      let mark = score.home - Pose.nib(buddy.artist)
       buddy.center = mix(buddy.center, mark - 13 * (1 - arrive), progress)
       buddy.opacity = buddy.opacity * fade + arrive
       buddy.turn *= 1 - progress
@@ -153,7 +153,7 @@ extension Pose {
     if let old = cue.oldIndex, cue.passAge < 0.10 {
       let settle = ease(cue.passAge / 0.10)
       let step = score.lines[old].departure
-      let period = buddy.artist == .pencil ? 36.0 : 32.0
+      let period = Pose.cycle(buddy.artist)
       let delta = (step - buddy.travel).remainder(dividingBy: period)
       buddy.travel += delta * (1 - settle)
       buddy.stride = mix(1, buddy.stride, settle)

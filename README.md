@@ -4,7 +4,7 @@ A pencil dachshund and a paintbrush fox draw the words to your music on the Mac 
 
 ![The dog finds a moon in his shoe while the fox waits on the Dock](docs/still.png)
 
-The dog writes with his nose. On a long note he stretches out and howls. When he runs out of Dock, the fox is waiting at the other end. She paints the next line with her tail while he rubs out the last one with his pink eraser. When it’s his turn again, she wipes away her brushwork with her nose.
+The dog writes with his nose. On a long note he stretches out and howls. When he runs out of Dock, the fox is waiting at the other end. She paints the next line with her tail while he rubs out the last one with his pink eraser. When it’s his turn again, she closes her eyes, rises onto her hind paws and wipes away her brushwork with her nose.
 
 [Open the silent rehearsal](docs/index.html) to see them trade places. Try letting them nap.
 
@@ -37,7 +37,7 @@ The pencil menu identifies the timing source. When a search takes a moment, the 
 - `Playback.swift` reconciles Music position samples and chooses when to switch timing sources.
 - `Settings.swift` and `Twilight.swift` embed a second stage in the settings window.
 - `Rig.swift` and `Acting.swift` put the writing tip on the current word. `Puppet.swift` poses the skeleton, face and paws around that point. The pause clock runs independently of the lyric clock.
-- `Form.swift` sculpts the 3D characters, including the inset eyes and moving jaws. `Coat.swift` uses cel shading in Metal for a warm, illustrated finish. `Painter.swift` shares the compiled shaders between the Dock and Settings. The live app draws two small tiles. The preview page uses exported animation.
+- `Form.swift` sculpts the 3D characters, including the inset eyes and moving jaws. `Coat.swift` dyes and lights them as short dense plush, with glass eyes, a tin ferrule and wet paint. `Painter.swift` shares the compiled shaders between the Dock and Settings. The live app draws two small tiles. The preview page uses exported animation.
 - `Dock.swift` estimates the magnified edge from window hit tests. Magnification is approximate, especially between icons.
 - `Stage.swift`, `Lettering.swift` and `Touch.swift` assemble the transparent overlay, cached glyphs and paint marks.
 
@@ -52,4 +52,4 @@ open -gn build/Lyridoodle.app --args --inspect "$PWD/build/check" --acting
 
 The portraits go to `build/portraits`. Inspection mode uses the original rehearsal and captures only its own windows on macOS 14.4 or later. The acting sequence pauses, stops and exits. Keep the sample words original in tests, screenshots and web assets.
 
-Regenerate the preview with `scripts/page.sh` and the WebP command-line tools. Open `docs/index.html` directly. To rebuild the icon from the rig, run `scripts/portraits.sh --icon` and then `iconutil -c icns build/Lyridoodle.iconset -o App/Lyridoodle.icns`.
+Regenerate the preview with `scripts/page.sh` and the WebP command-line tools. Open `docs/index.html` directly. The app icon keeps the earlier illustrated dog. The `--icon` option on the portrait tool draws a new icon set from the current rig, so it will look different.

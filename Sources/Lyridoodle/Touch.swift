@@ -124,11 +124,12 @@ import AppKit
     let pulse = ease(phase / 0.79) * (1 - ease((phase - 0.9) / 0.1))
     let r = (1.15 + 3.15 * pulse) * pose.still
     let nose = pose.bones()[15].end
+    let front = Double(pose.across(nose))
     layer.isHidden = false
     layer.opacity = Float(ease((pose.still - 0.32) / 0.61))
     layer.fillColor = Style.color(ink).withAlphaComponent(0.46).cgColor
     layer.position = CGPoint(
-      x: pose.center + Double(nose.x) + r * 0.82 + 1.3, y: floor + Double(nose.y) + r * 0.72 + 1.6)
+      x: pose.center + front + r * 0.82 + 1.3, y: floor + Double(nose.y) + r * 0.72 + 1.6)
     layer.path = CGPath(
       ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r), transform: nil)
     shine.path = CGPath(

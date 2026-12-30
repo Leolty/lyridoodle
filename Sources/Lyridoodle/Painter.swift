@@ -22,13 +22,22 @@ final class Painter {
     let device: MTLDevice
     let states: [MTLRenderPipelineState]
   }
-  private static let programs = Result<Programs, Error> {
+  private static let programs = compile(plush: false)
+  private static let portrait = compile(plush: true)
+
+  /// Single strands only show in portraits, several times larger than life.
+  private static func compile(plush: Bool) -> Result<Programs, Error> {
+    Result { try build(plush: plush) }
+  }
+  private static func build(plush: Bool) throws -> Programs {
     guard let d = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
     let lib = try d.makeLibrary(source: Painter.form + Painter.coat, options: nil)
     let states = try [Artist.pencil, .brush].map { artist in
       var dog = artist == .pencil
       let values = MTLFunctionConstantValues()
+      var plush = plush
       values.setConstantValue(&dog, type: .bool, index: 0)
+      values.setConstantValue(&plush, type: .bool, index: 1)
       let p = MTLRenderPipelineDescriptor()
       p.vertexFunction = lib.makeFunction(name: "tileVertex")
       p.fragmentFunction = try lib.makeFunction(name: "draw", constantValues: values)
@@ -41,7 +50,7 @@ final class Painter {
   static func prepare() { _ = programs }
 
   init(scale: Int) throws {
-    let programs = try Self.programs.get()
+    let programs = try (scale > 3 ? Self.portrait : Self.programs).get()
     let d = programs.device
     guard let q = d.makeCommandQueue() else { throw CocoaError(.featureUnsupported) }
     self.scale = scale
@@ -87,10 +96,10 @@ final class Painter {
       enc.setRenderPipelineState(pipelines[pose.artist == .pencil ? 0 : 1])
       let puppet = Puppet(pose)
       var info = F4(
-        0, Float(scale), Float(Self.width) / 2,
+        puppet.pivot, Float(scale), Float(Self.width) / 2,
         Float(Self.height) - Float(Self.baseline))
       enc.setFragmentBytes(&info, length: MemoryLayout<F4>.stride, index: 0)
-      var face = F4(cos(pose.yaw), sin(pose.yaw), pose.blink, Float(pose.stretch))
+      var face = F4(cos(pose.yaw), sin(pose.yaw), Pose.lens, Pose.eye)
       enc.setFragmentBytes(&face, length: MemoryLayout<F4>.stride, index: 2)
       var paint = self.paint
       paint.w = Float(pose.glance)

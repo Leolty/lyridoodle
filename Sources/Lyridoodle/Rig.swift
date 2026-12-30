@@ -25,10 +25,19 @@ struct Pose {
   var ridge = Ridge()
   var still = 0.0
   var attention = 0.0, paw = 0.0, glance = 0.0, squint = 0.0
+  /// Hold still in a square profile, like a turnaround sheet.
+  var sheet = false
+
+  /// Where each tool sits, measured along the Dock from the middle of the
+  /// animal. He leads with the pencil. She trails the brush.
+  static func nib(_ artist: Artist) -> Double { artist == .pencil ? 29 : -17 }
+  /// Short legs take short quick steps.
+  static func cycle(_ artist: Artist) -> Double { artist == .pencil ? 28 : 26 }
+  static func rubber(_ artist: Artist) -> Double { artist == .pencil ? 29 : 24 }
 
   static func writer(_ cue: Cue, clock: Double) -> Pose {
     let dog = cue.artist == .pencil
-    let offset = dog ? -39 - 5 * cue.lift : 19 + 4 * cue.lift
+    let offset = -nib(cue.artist) + (dog ? -5 : 4) * cue.lift
     return Pose(
       artist: cue.artist, center: cue.tip + offset, clock: clock, travel: cue.tip,
       stride: 1 - cue.lift * 0.8, stretch: cue.lift)
@@ -38,7 +47,7 @@ struct Pose {
     let who = cue.artist.partner
     let dog = who == .pencil
     let ready = ease((cue.time - cue.passEnd + 1.35) / 1.17)
-    let home = score.home + (dog ? -39.0 : 19.0)
+    let home = score.home - nib(who)
     let start = cue.oldIndex.map { score.lines[$0].departure } ?? home
     let t = cue.oldIndex == nil ? 20 : cue.passAge
     let length = min(5.6, min(0.70 * (cue.passEnd - cue.passStart), max(1.2, (start - home) / 215)))
@@ -50,7 +59,7 @@ struct Pose {
       (dog ? ease(t / 0.36) : ease((back - 0.56) / 0.12)) * (1 - ease((back - 0.87) / 0.13))
     let rest = min(1 - ready, ease((back - 0.61) / 0.39))
     let wait = mix(home, dog ? 56 : 39, rest)
-    let from = start + (dog ? -39 : 19 - 43 * reach)
+    let from = start - (dog ? rubber(who) : mix(nib(who), rubber(who), reach))
     let center = mix(from, wait, back * 0.65 + ease(back) * 0.35)
     let returning = reach * (1 - ease((back - 0.84) / 0.16))
     let overlap = 1 - ease((abs(center - writer(cue, clock: clock).center) - 20) / 62)
@@ -72,13 +81,21 @@ struct Pose {
     return partner
   }
 
-  // From the middle of the skull to the middle of the nose.
-  static let dogMuzzle: Float = 17.9, foxMuzzle: Float = 14.0
-
-  var eraser: Double { center + size * (artist == .pencil ? 39 : 24) }
-  var yaw: Float { Float(turn) * .pi }
+  var eraser: Double { center + size * Self.rubber(artist) }
+  /// They stand a little towards us, so there is a chest behind every nose.
+  static let quarter: Float = 0.44
+  var quarter: Float { sheet ? 0 : Self.quarter }
+  var yaw: Float { mix(quarter, .pi - quarter, Float(turn)) }
+  /// The camera is a long lens just above their ears, so it looks down at a
+  /// brow and not up at a chin.
+  static let lens: Float = 230, eye: Float = 48
+  static let tilt = (40 - eye) / lens
+  /// Where the Dock is, for a body whose tool is this near to us.
+  func floor(_ pivot: Float) -> Float { -Self.eye * pivot / Self.lens }
+  func depth(_ v: F4) -> Float { v.x * sin(yaw) + v.z * cos(yaw) }
+  func across(_ v: F4) -> Float { v.x * cos(yaw) - v.z * sin(yaw) }
   var phase: Float {
-    Float(travel.truncatingRemainder(dividingBy: 3600)) * 2 * .pi / (artist == .pencil ? 36 : 32)
+    Float(travel.truncatingRemainder(dividingBy: 3600)) * 2 * .pi / Float(Self.cycle(artist))
   }
   var time: Float { Float(clock.truncatingRemainder(dividingBy: 600)) }
   var blink: Float {

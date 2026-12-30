@@ -53,7 +53,7 @@ import Testing
     let bones = pose.bones()
     let top = bones.flatMap { [$0.start, $0.end] }.max { $0.y + $0.w < $1.y + $1.w }!
     #expect(abs(Double(top.y + top.w) - 40) < 0.2)
-    #expect(abs(pose.center + Double(top.x) - c.tip) < 0.1)
+    #expect(abs(pose.center + Double(pose.across(top)) - c.tip) < 0.1)
   }
 }
 
@@ -70,9 +70,10 @@ import Testing
     var pose = Pose.writer(cue, clock: t)
     pose.ridge = ridge
     for index in [2, 5, 8, 11] {
-      let toe = pose.bones()[index].start
-      let ground = ridge.rise(at: pose.center + Double(toe.x))
-      let y = ridge.rise(at: pose.center) + Double(toe.y - toe.w)
+      let puppet = Puppet(pose)
+      let toe = puppet.bones[index].start
+      let ground = ridge.rise(at: pose.center + Double(pose.across(toe)))
+      let y = ridge.rise(at: pose.center) + Double(toe.y - toe.w - pose.floor(puppet.pivot))
       #expect(y >= ground - 0.6)
       #expect(y <= ground + 4.5)
     }
@@ -89,7 +90,7 @@ import Testing
       let bones = actor.bones()
       let point = bones[actor.artist == .pencil ? 15 : 22].end
       #expect(abs(Double(point.y + point.w) - 40) < 0.001)
-      #expect(abs(Double(point.x) + actor.center - cue.tip) < 0.001)
+      #expect(abs(Double(actor.across(point)) + actor.center - cue.tip) < 0.001)
       #expect(bones.allSatisfy { max($0.start.y + $0.start.w, $0.end.y + $0.end.w) <= 40.01 })
     }
   }

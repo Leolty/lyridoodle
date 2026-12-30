@@ -46,12 +46,12 @@ private func writer(_ time: Double) -> (Pose, Puppet) {
     let dog = Pose(
       artist: .pencil, center: 0, clock: clock, travel: 30 * clock, writing: 0, turn: 1, erase: 1)
     let rubber = dog.bones()[22].end
-    #expect(abs(-Double(rubber.x) - dog.eraser) < 0.1)
+    #expect(abs(Double(dog.across(rubber)) - dog.eraser) < 0.1)
     #expect(abs(rubber.y + rubber.w - 40) < 0.1)
     let fox = Pose(
       artist: .brush, center: 0, clock: clock, travel: 30 * clock, writing: 0, erase: 1)
     let nose = fox.bones()[15].end
-    #expect(abs(Double(nose.x) - fox.eraser) < 0.1)
+    #expect(abs(Double(fox.across(nose)) - fox.eraser) < 0.1)
     #expect(abs(nose.y + nose.w - 40) < 0.1)
   }
 }
@@ -67,7 +67,7 @@ private func writer(_ time: Double) -> (Pose, Puppet) {
           pose.still = still
           pose.attention = 1 - still
           for joint in Puppet(pose).bones.flatMap({ [$0.start, $0.end] }) {
-            let x = joint.x * cos(pose.yaw) - joint.z * sin(pose.yaw)
+            let x = pose.across(joint)
             #expect(abs(x) + joint.w < Float(Painter.width) / 2)
             #expect(joint.y + joint.w < Float(Painter.height) - Float(Painter.baseline))
           }
@@ -111,6 +111,32 @@ private func writer(_ time: Double) -> (Pose, Puppet) {
         }.max()!
         #expect(movement < 0.05)
       }
+    }
+  }
+}
+
+@Test func foxBalancesWhileWiping() {
+  // Sweep a full stride, including the instant when the hind paws trade weight.
+  for i in 0..<100 {
+    var pose = Pose(
+      artist: .brush, center: 0, clock: Double(i) / 25,
+      travel: Pose.cycle(.brush) * Double(i) / 100, writing: 0, erase: 1)
+    func heights(_ actor: Pose) -> [Float] {
+      let rig = Puppet(actor)
+      return [2, 5, 8, 11].map { index in
+        let pad = rig.bones[index].start
+        return pad.y - pad.w - actor.floor(rig.pivot)
+      }
+    }
+    let wipe = heights(pose)
+    #expect(abs(min(wipe[0], wipe[1])) < 0.001)
+    #expect(min(wipe[2], wipe[3]) > 3)
+    // Transition from walking forward to backing up without skipping a step.
+    pose.erase = 0.19999
+    let before = heights(pose)
+    pose.erase = 0.20001
+    for (a, b) in zip(before, heights(pose)) {
+      #expect(abs(a - b) < 0.01)
     }
   }
 }
