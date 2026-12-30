@@ -344,7 +344,8 @@ import AppKit
     CATransaction.setDisableActions(true)
     stage?.root.removeFromSuperlayer()
     stage = next
-    next.root.frame.origin.y = 12 - Painter.baseline
+    // Paws rest on the divider, so the edge of the preview reads as the ground.
+    next.root.frame.origin.y = 3 - Painter.baseline
     card.layer?.addSublayer(next.root)
     CATransaction.commit()
     replay()
