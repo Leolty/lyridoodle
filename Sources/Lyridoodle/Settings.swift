@@ -136,7 +136,7 @@ struct SettingsView: View {
           })
       ) {
         Text("Match the album cover")
-        Text("Songs without a cover get a colour of their own.")
+        Text("Songs without a cover get a color of their own.")
       }
       HStack(spacing: 0) {
         ForEach(0..<12, id: \.self) { i in

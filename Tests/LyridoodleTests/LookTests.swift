@@ -13,7 +13,7 @@ private let song = Recording(
   let style = Style().forSong(song, cover: ink)
   #expect(style.tint(at: 0) == ink.first && style.tint(at: 1) == ink.last)
   #expect(style.tint(at: 0.5) != ink.first)
-  // Without a cover, a song still has a colour of its own. A picked paint wins.
+  // Without a cover, a song still has a color of its own. A picked paint wins.
   #expect(Style().forSong(song).ink == Style.colors[song.paletteIndex].1)
   #expect(Style(automatic: false).forSong(song, cover: ink).ink == Style().ink)
 }

@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Points relative to the centre of the animal, y up, positive z towards us.
+/// Points relative to the center of the animal, y up, positive z towards us.
 typealias V = SIMD3<Float>
 typealias F4 = SIMD4<Float>
 func mix(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a) * t }

@@ -45,7 +45,7 @@ struct Style: Codable, Equatable {
   var wash: Int?
   var endInk: Int?
   var paintEnd: Int { endInk ?? ink }
-  /// Album colours, unless a paint was picked by hand. "Per song" was a
+  /// Album colors, unless a paint was picked by hand. "Per song" was a
   /// choice of its own once, and is now what happens without a cover.
   var useArtwork: Bool { automatic }
   var paper: Int { 0xFFFCF5 }

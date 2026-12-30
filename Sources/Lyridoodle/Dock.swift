@@ -64,7 +64,7 @@ struct Dock {
   }
 }
 
-/// Smooth envelope through the centre and shoulders of the magnified icons.
+/// Smooth envelope through the center and shoulders of the magnified icons.
 /// Fitting a curve keeps the feet from falling between adjacent icon hit regions.
 struct Ridge {
   var x = 0.0, height = 0.0, tile = 38.0
