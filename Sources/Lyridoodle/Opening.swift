@@ -1,109 +1,243 @@
 import AppKit
 import CoreText
 
-/// A short, two-line credit occupies the lead-in only. The artist sits on
-/// the future lyric baseline. The dog puts the first spot of ink beside it.
-@MainActor final class Opening {
-  let layer = CALayer()
-  private let title = CALayer(), byline = CALayer(), dab = CAShapeLayer()
-  private let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+/// The name of the song, before the first word.
+///
+/// The title is the first thing he writes. The artist signs beside it. Then he
+/// rubs it all out on his way back, and is on the mark when the singing starts.
+/// A long intro gives him time to enjoy it. A short one ends with a hop.
+struct Opening {
+  /// How this song begins.
+  enum Billing {
+    /// There is time for all of it.
+    case stage(Opening)
+    /// They are singing already, or about to. A small credit on the right.
+    case corner(since: Double)
+  }
+  /// What is known about the singing.
+  enum Voice: Equatable {
+    case unknown
+    /// The first word, and when we found out.
+    case at(Double, known: Double)
+    /// There are no timed lyrics.
+    case none(known: Double)
+  }
 
-  init(track: Recording, style: Style, room: Double, scale: Int) {
-    let heading = Style(family:"Column",size:min(23,max(20,style.size))).font
-    let author = Style(family:"Verse",size:15).font
-    func render(_ name:String,_ font:NSFont,into part:CALayer,limit:Double,weight:Double) {
-      func shape(_ text:String) -> CTLine {
-        CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:[
-          .font:font, kCTForegroundColorFromContextAttributeName as NSAttributedString.Key:true]))
-      }
-      let original = shape(name)
-      let line = CTLineCreateTruncatedLine(original,limit,.end,shape("…")) ?? original
-      let w = ceil(min(limit,CTLineGetTypographicBounds(line,nil,nil,nil)))+16
-      let h = ceil(font.ascender)+16
-      let ctx = CGContext(data:nil,width:Int(w)*scale,height:Int(h)*scale,bitsPerComponent:8,
-        bytesPerRow:0,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
-      ctx.scaleBy(x:Double(scale),y:Double(scale))
-      let point = CGPoint(x:8,y:10)
-      ctx.setLineJoin(.round)
-      ctx.setLineWidth(weight*2)
-      ctx.setStrokeColor(style.edge.withAlphaComponent(0.93).cgColor)
-      ctx.setShadow(offset:CGSize(width:0,height:-1),blur:2.8,color:CGColor(gray:0,alpha:0.54))
-      ctx.textPosition=point
-      ctx.setTextDrawingMode(.stroke)
-      CTLineDraw(line,ctx)
-      ctx.setShadow(offset:.zero,blur:0,color:nil)
-      ctx.setFillColor(Style.color(style.paper).cgColor)
-      ctx.textPosition=point
-      ctx.setTextDrawingMode(.fill)
-      CTLineDraw(line,ctx)
-      part.contentsScale=Double(scale)
-      part.anchorPoint = .zero
-      part.bounds.size=CGSize(width:w,height:h)
-      part.contents=ctx.makeImage()
-      layer.addSublayer(part)
+  static let entering = 0.7, corner = 5.5
+  let began: Double
+  let title: Line
+  let wrote: Double
+  let trip: Trip
+  private let mark: Double
+
+  /// He is on the mark, or gone.
+  var ready: Double { trip.arrive }
+  /// The first line can appear.
+  var clear: Double { trip.clears(title.x) + 0.12 }
+
+  static func writing(_ title: String) -> Double {
+    min(2.2, max(0.95, Double(title.count) * 0.085))
+  }
+
+  static func plan(title: Line, began: Double, voice: Voice, room: Double) -> Billing {
+    let wrote = title.end
+    let mark = title.x - Pose.nib(.pencil)
+    func act(_ leave: Double, spot: Double, next: Double = .infinity, exits: Bool = false)
+      -> Opening
+    {
+      Opening(
+        began: began, title: title, wrote: wrote,
+        trip: Trip(
+          .pencil, from: title.right, leave: leave, spot: spot, mark: mark, next: next, ready: 0.15,
+          room: room, exits: exits), mark: mark)
     }
-    render(track.title,heading,into:title,limit:room,weight:0.95)
-    render(track.artist,author,into:byline,limit:room-16,weight:0.8)
-    layer.isHidden = true
+    switch voice {
+    case .unknown:
+      return .stage(act(wrote + 10, spot: -50, exits: true))
+    case .none(let known):
+      return .stage(act(max(wrote + 3.2, known + 0.3), spot: -50, exits: true))
+    case .at(let first, let known):
+      let walk =
+        Trip.turning + (title.width / Trip.brisk) * 1.18 + Trip.settling + 0.2
+      let latest = first - walk
+      if latest >= max(wrote + 0.6, known + 0.05) {
+        let spare = latest - wrote
+        let hold = min(spare, min(4.5, max(0.8, spare * 0.6)))
+        return .stage(act(max(wrote + hold, known + 0.05), spot: mark, next: first))
+      }
+      let hop = first - 0.95
+      if hop >= max(wrote + 0.3, known + 0.05) { return .stage(act(hop, spot: mark, next: first)) }
+      return .corner(since: max(began, known))
+    }
+  }
+
+  func dog(_ t: Double) -> Pose {
+    if t < title.start {
+      let u = unit((t - began) / 0.62)
+      let x = mix(-40, mark, ease(u))
+      return Pose(
+        artist: .pencil, center: x, clock: t, travel: x + Pose.nib(.pencil),
+        writing: ease((t - began - 0.42) / 0.25), stride: swell(ease(u)),
+        opacity: ease(u / 0.3))
+    }
+    if t < wrote {
+      let tip = title.tip(at: t)
+      return Pose(
+        artist: .pencil, center: tip - Pose.nib(.pencil), clock: t, travel: tip,
+        stride: ease((t - title.start) / 0.1))
+    }
+    if t < trip.leave {
+      // Step back and look at it, then at you.
+      let age = t - wrote
+      var pose = Pose(
+        artist: .pencil, center: title.right - Pose.nib(.pencil), clock: t, travel: title.right,
+        writing: 1 - ease((age - 0.08) / 0.3), stride: 1 - ease(age / 0.16))
+      let proud = swell((age - 0.1) / min(1.5, max(0.7, trip.leave - wrote)))
+      let again = swell((age - 3) / 1.7)
+      pose.attention = max(proud, 0.7 * again)
+      pose.glance = max(proud, again)
+      pose.squint = swell((age - 0.75) / 0.36)
+      return pose
+    }
+    let press = ease((trip.edge(t, right: title.right) - title.x - 0.8) / 14)
+    return trip.pose(t, tool: 0, moving: 0, pressing: press)
+  }
+
+  func titleAlpha(_ t: Double) -> Double {
+    t < clear ? ease((t - began - 0.1) / 0.3) : 0
+  }
+  func artistAlpha(_ t: Double) -> Double {
+    ease((t - wrote + 0.15) / 0.3) * (1 - ease((t - trip.leave + 0.1) / 0.24))
+  }
+}
+
+/// The title and the artist, in the lettering of the song.
+@MainActor final class Credit {
+  let layer = CALayer()
+  let title: Lettering
+  private let byline: CALayer
+  /// The small version, for songs that start right away.
+  private let corner = CALayer()
+  let cornerWidth: Double
+
+  /// Cut a long name short, at a word if possible.
+  static func fit(_ text: String, _ font: NSFont, _ room: Double) -> String {
+    func width(_ s: String) -> Double { (s as NSString).size(withAttributes: [.font: font]).width }
+    guard width(text) > room else { return text }
+    var words = text.split(separator: " ").map(String.init)
+    while words.count > 2 {
+      words.removeLast()
+      let s = words.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters) + "…"
+      if width(s) <= room { return s }
+    }
+    var s = words.joined(separator: " ")
+    while s.count > 1 && width(s + "…") > room { s.removeLast() }
+    return s.trimmingCharacters(in: .whitespaces) + "…"
+  }
+
+  /// A title that writes itself, on the first line of the Dock.
+  static func line(_ name: String, style: Style, width: Double, from began: Double) -> Line {
+    let room = width - Score.inset - Score.margin
+    let text = fit(name, style.font, room > 560 ? room * 0.66 : room)
+    let start = began + Opening.entering
+    let tokens = Timings.estimate(text, from: start, to: start + Opening.writing(text))
+    let sheet = Sheet(rows: [LyricRow(tokens: tokens, exact: false)], source: "Title")
+    return Score(width: width, sheet: sheet, style: style).lines[0]
+  }
+
+  init(_ track: Recording, line: Line, style: Style, width: Double, scale: Int) {
+    let paper = style
+    title = Lettering(line, font: style.font, scale: scale, style: style, artist: .pencil)
+    let small = max(15, (style.size * 0.7 * 2).rounded() / 2)
+    let room = width - line.right - 14 - 30
+    let signature = style.signature(small)
+    byline = Self.plate(
+      [(Self.fit(track.artist, signature, max(60, room)), signature)], style: paper, scale: scale)
+    byline.isHidden = room < 60
+    byline.position.x = line.right + 14 - Self.pad
+
+    let limit = max(150, min(360, width * 0.3))
+    let bold = NSFont(descriptor: style.font.fontDescriptor, size: small) ?? style.font
+    let name = Self.fit(track.title, bold, limit * 0.62)
+    let left = limit - (name as NSString).size(withAttributes: [.font: bold]).width - 9
+    let by = Self.plate(
+      [(name, bold), (Self.fit(track.artist, signature, max(56, left)), signature)], style: paper,
+      scale: scale)
+    corner.addSublayer(by)
+    corner.bounds.size = by.bounds.size
+    corner.anchorPoint = .zero
+    cornerWidth = by.bounds.width - 2 * Self.pad
+    corner.position.x = width - 26 - cornerWidth - Self.pad
     layer.anchorPoint = .zero
-    layer.bounds.size = CGSize(width:room+16,height:70)
-    let mark = CGMutablePath()
-    mark.move(to:CGPoint(x:-2.7,y:-1.8))
-    mark.addCurve(to:CGPoint(x:4.1,y:3.4),control1:CGPoint(x:-5.4,y:2.4),control2:CGPoint(x:0,y:2.8))
-    mark.addCurve(to:CGPoint(x:-2.7,y:-1.8),control1:CGPoint(x:3.3,y:-1.6),control2:CGPoint(x:-0.2,y:-4.2))
-    dab.path=mark
-    dab.fillColor=Style.color(style.ink).cgColor
-    dab.shadowColor=style.edge.cgColor
-    dab.shadowOpacity=0.85
-    dab.shadowOffset=CGSize(width:0,height:-0.5)
-    dab.shadowRadius=0.9
-    dab.contentsScale=Double(scale)
-    layer.addSublayer(dab)
+    layer.sublayers = [title.root, byline, corner]
   }
 
-  static func opacity(_ time:Double,first:Double) -> Double {
-    guard first >= 1.6 else {return 0}
-    let out = min(3.75,first-0.68)
-    return ease((time-0.08)/0.25)*(1-ease((time-out+0.32)/0.32))
-  }
-  // Use the same score while looking up lyrics and after the result arrives.
-  // An early vocal entrance always wins, including a song with no intro.
-  func greeting(at time:Double, first:Double) -> (dog:Pose,fox:Pose) {
-    let tempo = min(1,max(0.38,(first-0.68)/2.1))
-    let t = time/tempo
-    let arrival = reduced ? 1 : ease(t/0.68)
-    let tap = reduced ? 0 : ease((t-0.37)/0.27)*(1-ease((t-0.76)/0.39))
-    let x = mix(-38,Score.inset-Pose.nib(.pencil)+3,arrival)
-    var dog = Pose(artist:.pencil,center:x,clock:time,travel:x,writing:tap,
-       stride:sin(.pi*arrival),opacity:ease(t/0.24))
-    dog.attention = sin(.pi*unit((t-0.75)/1.1))
-    dog.paw = dog.attention*0.72
-    dog.glance = ease((t-1.15)/0.38)*(1-ease((t-2.15)/0.55))
-    dog.squint = sin(.pi*unit((t-1.04)/0.19))
-    let approach = reduced ? 1 : ease((t-0.4)/0.73)
-    let end = mix(-39,26,approach)
-    var fox = Pose(artist:.brush,center:end,clock:time,travel:end,writing:0,
-      stride:sin(.pi*approach),size:0.87,opacity:0.8*ease((t-0.39)/0.28))
-    fox.glance = 0.75*sin(.pi*unit((t-1.54)/1.09))
-    fox.squint = sin(.pi*unit((t-2.48)/0.31))
-    return (dog,fox)
+  private static let pad = 8.0
+  private static func plate(_ parts: [(String, NSFont)], style: Style, scale: Int) -> CALayer {
+    let text = NSMutableAttributedString()
+    for (i, part) in parts.enumerated() {
+      let color = kCTForegroundColorFromContextAttributeName as NSAttributedString.Key
+      if i > 0 {
+        text.append(NSAttributedString(string: "  ", attributes: [.font: parts[0].1, color: true]))
+      }
+      text.append(NSAttributedString(string: part.0, attributes: [.font: part.1, color: true]))
+    }
+    let line = CTLineCreateWithAttributedString(text)
+    let w = ceil(CTLineGetTypographicBounds(line, nil, nil, nil)) + 2 * pad
+    let h = ceil(parts.map { $0.1.ascender - $0.1.descender }.max() ?? 20) + 12
+    let base = 6 + ceil(parts.map { -$0.1.descender }.max() ?? 4)
+    let ctx = CGContext(
+      data: nil, width: Int(w) * scale, height: Int(h) * scale, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.scaleBy(x: Double(scale), y: Double(scale))
+    ctx.setLineJoin(.round)
+    ctx.setLineWidth(1.9)
+    ctx.setStrokeColor(style.edge.withAlphaComponent(0.95).cgColor)
+    ctx.setShadow(
+      offset: CGSize(width: 0, height: -1), blur: 2.6, color: CGColor(gray: 0, alpha: 0.5))
+    ctx.setTextDrawingMode(.stroke)
+    ctx.textPosition = CGPoint(x: pad, y: base)
+    CTLineDraw(line, ctx)
+    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    ctx.setFillColor(Style.color(style.paper).cgColor)
+    ctx.setTextDrawingMode(.fill)
+    ctx.textPosition = CGPoint(x: pad, y: base)
+    CTLineDraw(line, ctx)
+    let part = CALayer()
+    part.contentsScale = Double(scale)
+    part.anchorPoint = CGPoint(x: 0, y: base / h)
+    part.position.y = 40
+    part.bounds.size = CGSize(width: w, height: h)
+    part.contents = ctx.makeImage()
+    return part
   }
 
-  @discardableResult
-  func present(_ time:Double,first:Double,floor:Double) -> Bool {
-    let alpha = Self.opacity(time,first:first)
-    layer.isHidden = alpha <= 0
-    guard alpha > 0 else {return false}
-    let t = time/min(1,max(0.38,(first-0.68)/2.1))
-    layer.opacity = Float(alpha)
-    layer.position = CGPoint(x:Score.inset-8,y:floor+30)
-    title.position = CGPoint(x:0,y:21-(reduced ? 0:4*(1-ease(t/0.48))))
-    let appear = reduced ? 1 : ease((t-0.63)/0.31)
-    byline.opacity=Float(appear)
-    byline.position=CGPoint(x:14-4*(1-appear),y:0)
-    dab.position=CGPoint(x:11,y:13)
-    let press = reduced ? 1 : ease((t-0.56)/0.15) + 0.27*sin(.pi*unit((t-0.71)/0.24))
-    dab.setAffineTransform(CGAffineTransform(scaleX:press,y:press))
-    return true
+  /// - Parameter floor: The top of the Dock.
+  func show(_ billing: Opening.Billing?, _ t: Double, floor: Double, fits: Bool) {
+    title.root.isHidden = true
+    corner.isHidden = true
+    byline.opacity = 0
+    switch billing {
+    case .stage(let opening):
+      let alpha = opening.titleAlpha(t)
+      if alpha > 0 {
+        title.root.position.y = floor + 27
+        title.show(
+          fill: t < opening.wrote ? opening.title.tip(at: t) : .infinity, opacity: alpha,
+          until: opening.trip.leave <= t
+            ? opening.trip.edge(t, right: opening.title.right) : .infinity, time: t)
+      }
+      byline.opacity = Float(opening.artistAlpha(t))
+      byline.position.y = floor + 40
+    case .corner(let since):
+      let age = t - since
+      let alpha = ease((age - 0.1) / 0.4) * (1 - ease((age - Opening.corner + 0.6) / 0.5))
+      corner.isHidden = alpha <= 0 || age < 0
+      corner.opacity = Float(alpha)
+      // Beside the first lines if there is room, otherwise above them.
+      corner.position.y = floor + (fits ? 0 : 25)
+    case nil: break
+    }
   }
 }

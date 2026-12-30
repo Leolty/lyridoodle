@@ -31,8 +31,9 @@ struct Puppet {
     if pose.artist == .pencil { dachshund() } else { vixen() }
     face.ears = ears
     face.level = F4(
-      simd_normalize(V(0, 1, 0) + V(sin(pose.yaw), 0, cos(pose.yaw)) * Pose.tilt), 0)
-    let rubbing = pose.artist == .pencil ? bones[22].end : bones[15].end
+      simd_normalize(V(0, 1, 0) + V(sin(pose.yaw), 0, cos(pose.yaw)) * Pose.tilt),
+      Float(min(1, abs(pose.air) / 5)))
+    let rubbing = bones[22].end
     let writing = pose.artist == .pencil ? bones[15].end : bones[22].end
     pivot = mix(pose.depth(writing) * up, pose.depth(rubbing), rub)
     settle()
@@ -42,7 +43,7 @@ struct Puppet {
   /// until the paws stand on the Dock. Neck and tail give, the tools stay put.
   private mutating func settle() {
     let floor = pose.floor(pivot)
-    let (head, brush) = pose.artist == .pencil ? (up * (1 - rub), rub) : (rub, up * (1 - rub))
+    let (head, brush) = pose.artist == .pencil ? (up * (1 - rub), rub) : (0, max(up, rub))
     func drop(_ joint: inout F4, _ held: Float) { joint.y += floor * (1 - held) }
     for i in 0..<14 {
       drop(&bones[i].start, 0)
@@ -189,19 +190,18 @@ struct Puppet {
   private mutating func vixen() {
     let beat = -cos(2 * phase - 0.6)
     let lift = 1 - still
-    // She rocks back onto her hind feet to dust the line. Her shoulders
-    // follow the nose up and the front paws curl under her chest.
-    let reachUp = rub * (1 - still)
+    // Her brush is a duster, too. Quick flicks, and she is above it all.
+    let flick = rub * sin(time * 15)
     let hips = V(
-      mix(-8.65 + 6.2 * reachUp, -7, still),
-      mix(9.19 + 0.75 * motion * beat + 0.25 * breath + 3.35 * reachUp + 0.9 * hold, 6.3, still),
-      1.2 * motion * sin(phase + 0.3))
+      mix(-8.65, -7, still),
+      mix(9.19 + 0.75 * motion * beat + 0.25 * breath + 0.9 * hold, 6.3, still),
+      1.2 * motion * sin(phase + 0.3) + 0.7 * flick)
     let chest = V(
-      mix(5.72 + 8.15 * reachUp, 5.5, still),
+      mix(5.72, 5.5, still),
       mix(
-        9.68 + 0.5 * motion * sin(2 * phase - 1.3) + 0.4 * breath + 0.6 * perk + 1.3 * hold
-          + 8.75 * reachUp, 7.0 + 0.45 * breath, still), -0.7 * motion * sin(phase))
-    let middle = (hips + chest) * 0.5 + V(1.1 * reachUp, mix(-0.8 - 0.66 * reachUp, 0.8, still), 0)
+        9.68 + 0.5 * motion * sin(2 * phase - 1.3) + 0.4 * breath + 0.6 * perk + 1.3 * hold,
+        7.0 + 0.45 * breath, still), -0.7 * motion * sin(phase))
+    let middle = (hips + chest) * 0.5 + V(0, mix(-0.8, 0.8, still), 0)
     for (i, root) in [hips, chest].enumerated() {
       for side: Float in [-1, 1] {
         let fore: Float = i == 0 ? -1 : 1
@@ -211,21 +211,15 @@ struct Puppet {
         var foot = V(
           root.x + side * stance + (i == 0 ? -4.44 : 1.17) + run * motion,
           Self.pad + 3.5 * step * motion, side * mix(4.45, 4.5, motion))
-        if i == 1 {
-          let curl = root + V(4.25 - side * 0.65, -7.75 + side * 0.88 + 0.5 * sin(phase), side * 4.25)
-          foot = mix(foot, curl, reachUp)
-          if side > 0 { wave(&foot, V(4.8, 7.4, 1.8)) }
-        } else {
-          foot.x += 6.2 * reachUp
-        }
+        if i == 1 && side > 0 { wave(&foot, V(4.8, 7.4, 1.8)) }
         foot = mix(foot, V(root.x + (i == 0 ? 3 : 8.0), Self.pad, side * 5.0), still)
         plant(&foot)
         let shoulder = root + V(i == 0 ? -0.8 : 0, mix(-1.0, -0.6, still), side * 5.21)
         let knee =
           mix(shoulder, foot, 0.55)
-          + V(-fore * (i == 0 ? 0.5 : 0) - fore * step * 1.6 * motion + 2.6 * reachUp, 0, side * 0.2)
+          + V(-fore * (i == 0 ? 0.5 : 0) - fore * step * 1.6 * motion, 0, side * 0.2)
         leg(shoulder, i == 0 ? 3.91 : 3.71, knee, 2.61, foot, 2.15,
-          curl: i == 1 ? mix(step * run / 5 * motion, -1.65, reachUp) : step * run / 5 * motion)
+          curl: step * run / 5 * motion)
       }
     }
     link(hips, 5.6, middle, 5.44)
@@ -235,23 +229,21 @@ struct Puppet {
     let peek = pulse(every: 6.3, at: 3.2, for: 1.5) * (1 - rub) * lift * (0.35 + 0.65 * motion)
     let look =
       front
-      * mix(mix(0.665 + 0.26 * perk + 0.28 * peek + 0.03 * sin(time * 1.1), 0.51, rub), 0.72, still)
+      * mix(0.665 + 0.26 * perk + 0.28 * peek + 0.03 * sin(time * 1.1), 0.72, still)
     let pitch = mix(
-      mix(
-        (pose.sheet ? 0 : 0.069 + 0.022 * sin(time * 2.1)) + 0.05 * perk + 0.12 * hold - 0.03 * up, 0.75,
-        rub), -0.05, still)
+      (pose.sheet ? 0 : 0.069 + 0.022 * sin(time * 2.1)) + 0.05 * perk + 0.12 * hold - 0.03 * up
+        + 0.13 * rub, -0.05, still)
     let tilt =
-      front * (0.105 * lift * (1 - rub) - 0.10 * perk - 0.12 * peek
+      front * (0.105 * lift - 0.10 * perk - 0.12 * peek
         + 0.04 * motion * sin(phase - 0.6) - 0.16 * still)
     let frame = Skull(aim(pitch, look), tilt: tilt)
-    let flex = 0.88 * rub
-    let muzzle = frame * Self.muzzle(.brush, flex: flex)
+    let muzzle = frame * Self.muzzle(.brush, flex: 0)
     let button = Self.tip(.brush, pitch: pitch)
     let level = 24.21 - 2.2 * up - 1.1 * hold + 0.28 * motion * beat + 0.45 * breath + 0.3 * perk * (1 - up)
     let depth = muzzle.z * 0.55
     let nose = V(
-      mix(mix(7.51 + muzzle.x, reach(Pose.rubber(.brush), depth), rub), 11.0 + muzzle.x, still),
-      mix(mix(level + muzzle.y, 40 - button, rub), 10.4 + muzzle.y + 0.35 * breath, still),
+      mix(7.51 + muzzle.x, 11.0 + muzzle.x, still),
+      mix(level + muzzle.y, 10.4 + muzzle.y + 0.35 * breath, still),
       depth)
     let head = nose - muzzle
     link(chest + V(1.3, 1.0, 0), 5.45, head + frame * V(-0.6, -2.8, 0), 4.85)
@@ -261,8 +253,8 @@ struct Puppet {
     let sweep = pose.sheet ? 0 : sin(time * 2.4) * (1 - up)
     let rise = V(
       mix(
-        -13.4 + 1.1 * sweep * lift, reach(Pose.nib(.brush) - 4 * Double(hold)), up),
-      mix(33.47 - 0.30 * abs(sweep), 40 - Self.point, up) - 3.6 * rub, 0)
+        -13.4 + 1.1 * sweep * lift, reach(Pose.nib(.brush) - 4 * Double(hold)) - 2.6 * flick, up),
+      mix(33.47 - 0.30 * abs(sweep), 40 - Self.point, up), 0)
     let end = mix(rise, V(11.5, 4.4, 11.8), still)
     let sway = motion * sin(phase - 1.1)
     let a =
@@ -279,7 +271,7 @@ struct Puppet {
     for side: Float in [-1, 1] {
       // Each ear listens on its own.
       let swivel = 0.35 * pulse(every: 5.1, at: side > 0 ? 1.4 : 3.6, for: 0.7) * lift
-      let back = 1.68 * rub + 0.45 * still + 0.25 * hold + 0.08 * motion * sin(2 * phase - 1.4)
+      let back = 0.5 * rub + 0.45 * still + 0.25 * hold + 0.08 * motion * sin(2 * phase - 1.4)
       let root = V(-27, 24, side * 51)
       let axis = simd_normalize(
         V(-0.031 - 0.42 * back, 1, side * (0.241 + 0.22 * back + 0.08 * perk + 0.08 * swivel)))
@@ -293,7 +285,7 @@ struct Puppet {
     let hum = max(0, sin(time * 5)) * hold
     face = Face(
       pose, frame, jaw: lift * (0.42 * hold + 0.12 * hum + 0.14 * perk),
-      flex: flex, meet: 0.02, joy: 0.38 * hold + 0.90 * reachUp,
+      flex: 0, meet: 0.02, joy: 0.38 * hold + 0.3 * rub,
       brows: (0.8 * hold + 0.3 * perk, 0.8 * hold + 0.9 * perk + 0.5 * peek),
       gaze: mix(V(0.95, 0.08, 0.20), V(-0.35, 0.55, 0.75), peek * up), us: Float(pose.glance))
   }
@@ -326,17 +318,13 @@ struct Puppet {
   /// Diagonal pairs. The planted paw travels backwards with respect to the
   /// shoulder at ground speed. The airborne paw returns in an arc.
   private func stride(_ side: Float, _ pair: Int) -> (Float, Float) {
-    // Reverse just the horizontal reach as she backs up. Reversing the
-    // phase itself would snap a raised paw to the ground mid-step.
-    let back: Float = pose.artist == .brush ? rub : 0
     let k = phase / (2 * .pi) + (side > 0 ? 0 : 0.5) + (pair == 0 ? 0.48 : 0)
     let u = k - floor(k)
-    // On two feet she needs a brief overlap to transfer her weight.
-    let support = mix(0.39, 0.55, back)
+    let support: Float = 0.39
     let cycle = Float(Pose.cycle(pose.artist))
     let v = max(0, (u - support) / (1 - support))
     let run = u < support ? 1 - 2 * u / support : -cos(v * .pi)
-    return (cycle * 0.195 * run * (1 - 2 * back) / cos(pose.quarter), sin(v * .pi))
+    return (cycle * 0.195 * run / cos(pose.quarter), sin(v * .pi))
   }
 
   private func wave(_ foot: inout V, _ reach: V) {

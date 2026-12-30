@@ -19,15 +19,14 @@ struct Playback {
 }
 
 extension Sheet {
-  /// A better match often arrives while the first line is being sung.
-  /// Wait for the next vocal entrance so a word never changes under the nose.
-  func pickup(after position: Double, replacing original: Sheet) -> Double {
-    guard let active = original.rows.last(where: { $0.start <= position }),
-      position < active.end
-    else { return position }
-    let next = original.rows.first { $0.start > position }?.start ?? active.end
-    let boundary = min(active.end, next)
-    let candidate = rows.first { $0.start > position && $0.start >= boundary - 0.22 }
-    return candidate?.start ?? .infinity
+  /// Better timing often arrives while somebody is singing already. Take over
+  /// where a new row starts, so no word changes under the nose.
+  func takeover(from plan: Plan, after t: Double) -> (at: Double, row: Double, artist: Artist)? {
+    for (p, turn) in plan.turns.enumerated() where turn.start > t + 0.15 {
+      if let row = rows.first(where: { abs($0.start - turn.start) < 0.7 }) {
+        return (min(row.start, turn.start) - 0.02, row.start, plan.score.artist(p))
+      }
+    }
+    return nil
   }
 }

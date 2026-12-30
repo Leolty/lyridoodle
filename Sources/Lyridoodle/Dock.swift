@@ -39,6 +39,16 @@ struct Dock {
     return nil
   }
 
+  func same(as other: Dock) -> Bool {
+    rect == other.rect && screen == other.screen && magnification == other.magnification
+      && window == other.window
+  }
+  /// It is still where it was measured.
+  var stands: Bool {
+    Self.hit(rect.minX + 1, rect.midY) == window && Self.hit(rect.minX - 2, rect.midY) != window
+      && rect.maxY == screen.visibleFrame.minY
+  }
+
   static func hit(_ x: CGFloat, _ y: CGFloat) -> Int {
     NSWindow.windowNumber(at: CGPoint(x: x, y: y), belowWindowWithWindowNumber: 0)
   }

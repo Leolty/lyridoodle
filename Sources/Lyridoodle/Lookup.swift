@@ -16,7 +16,7 @@ actor Lookup {
     c.httpShouldSetCookies = false
     c.timeoutIntervalForRequest = 7
     c.timeoutIntervalForResource = 12
-    c.httpAdditionalHeaders = ["User-Agent": "Lyridoodle/0.1 (macOS)"]
+    c.httpAdditionalHeaders = ["User-Agent": "Lyridoodle (macOS)"]
     return URLSession(configuration: c)
   }()
   typealias Fetch = @Sendable (URL) async throws -> Data
@@ -148,13 +148,15 @@ actor Lookup {
   {
     if let hit = cache.first(where: { $0.0 == song && $0.2 == extra }) { return hit.1 }
     if fetch == nil, let saved = archive.read(song, extra: extra),
-      saved.source == "Local" || !extra || saved.source == "LyricsDB"
-        || saved.rows.allSatisfy({ $0.exact && !$0.estimatedEnd })
+      saved.source == Archive.own || !extra || saved.source == "LyricsDB"
+        || saved.complete
     {
       return saved
     }
+    // Ask both places at once. Lines from one are shown while the other is
+    // still looking for the time of every word.
+    async let words = catalogued(song)
     var answer: Sheet?
-    var failed = false
     var searchFailed = false
     for (attempt, query) in song.queries.enumerated() {
       if attempt != 0 && fetch == nil { try await Task.sleep(for: .milliseconds(225)) }
@@ -168,50 +170,18 @@ actor Lookup {
       if answer != nil { break }
     }
     try Task.checkCancellation()
-    if let answer, !answer.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) { await early(answer) }
-    if answer?.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) != true {
-      do {
-        if index == nil {
-          let url = URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!
-          let file = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/AMLL.jsonl")
-          let stamp = try? file.resourceValues(forKeys: [.contentModificationDateKey])
-            .contentModificationDate
-          let raw: Data
-          if fetch == nil, let stamp, -stamp.timeIntervalSinceNow < 86400,
-            let local = try? Data(contentsOf: file)
-          {
-            raw = local
-          } else {
-            raw = try await get(url)
-            guard !raw.isEmpty else { throw URLError(.badServerResponse) }
-            if fetch == nil {
-              try? FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-              try? raw.write(to: file, options: .atomic)
-            }
-          }
-          let catalogue = Catalogue(raw)
-          try Task.checkCancellation()
-          index = catalogue
-        }
-        let files = index?.files(for: song) ?? []
-        for file in files {
-          guard let data = try? await get(URL(string: Self.repository + "raw-lyrics/" + file)!)
-          else {
-            failed = true
-            continue
-          }
-          let rows = TTML.read(data, duration: song.duration)
-          guard !rows.isEmpty else { continue }
-          let candidate = Sheet(rows: rows, source: "AMLL")
-          if let answer, !candidate.improves(answer) { continue }
-          answer = candidate
-          if rows.allSatisfy(\.exact) { break }
-        }
-      } catch { failed = true }
+    if let answer, !answer.complete { await early(answer) }
+    let (sheets, broken) = await words
+    var failed = broken
+    if answer?.complete != true {
+      for candidate in sheets {
+        if let answer, !candidate.improves(answer) { continue }
+        answer = candidate
+        if candidate.complete { break }
+      }
     }
     try Task.checkCancellation()
-    if extra && answer?.rows.allSatisfy({ $0.exact && !$0.estimatedEnd }) != true {
+    if extra && answer?.complete != true {
       if let answer, answer.source == "AMLL" { await early(answer) }
       do {
         let data = try await get(Self.backup(song))
@@ -235,5 +205,53 @@ actor Lookup {
       throw URLError(.cannotLoadFromNetwork)
     }
     return answer
+  }
+
+  /// Word timing from the AMLL database, and whether it could be reached.
+  private func catalogued(_ song: Recording) async -> ([Sheet], Bool) {
+    do {
+      if index == nil {
+        let raw = try await catalogue()
+        // A few megabytes of names. Read them away from the other request.
+        index = await Task.detached(priority: .userInitiated) { Catalogue(raw) }.value
+      }
+    } catch { return ([], true) }
+    var sheets = [Sheet]()
+    var failed = false
+    for file in index?.files(for: song) ?? [] {
+      guard let data = try? await get(URL(string: Self.repository + "raw-lyrics/" + file)!) else {
+        failed = true
+        continue
+      }
+      let rows = TTML.read(data, duration: song.duration)
+      guard !rows.isEmpty else { continue }
+      let sheet = Sheet(rows: rows, source: "AMLL")
+      sheets.append(sheet)
+      if sheet.complete { break }
+    }
+    return (sheets, failed)
+  }
+  /// The list of songs is kept for a day.
+  private func catalogue() async throws -> Data {
+    let url = URL(string: Self.repository + "metadata/raw-lyrics-index.jsonl")!
+    let file = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/AMLL.jsonl")
+    let kept = fetch == nil ? try? Data(contentsOf: file) : nil
+    let stamp = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+      .contentModificationDate
+    if let kept, let stamp, -stamp.timeIntervalSinceNow < 86400 { return kept }
+    do {
+      let raw = try await get(url)
+      guard !raw.isEmpty else { throw URLError(.badServerResponse) }
+      if fetch == nil {
+        try? FileManager.default.createDirectory(
+          at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? raw.write(to: file, options: .atomic)
+      }
+      return raw
+    } catch {
+      // An old list is better than none.
+      if let kept { return kept }
+      throw error
+    }
   }
 }

@@ -4,7 +4,9 @@ import Foundation
 /// Keep imports separate from disposable, expiring network matches.
 /// Never put a title, artist or user-supplied path in a file name.
 struct Archive: Sendable {
-  var cache = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/Timed-v1")
+  /// The source of a file chosen by hand.
+  static let own = "Your file"
+  var cache = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/Timed-v2")
   var library = URL.applicationSupportDirectory.appending(path: "Lyridoodle/Imports")
   private func url(_ song: Recording, in folder: URL) -> URL {
     let key = [song.title, song.artist, String(song.duration.rounded())].joined(separator: "\u{0}")

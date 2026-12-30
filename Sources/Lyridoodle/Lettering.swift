@@ -7,18 +7,44 @@ import CoreText
   let root = CALayer(), color = CALayer()
   private let edge = CAShapeLayer(), shine = CAGradientLayer(), settled = CALayer()
   let line: Line
-  let pad = 7.0
+  nonisolated static let pad = 7.0
+  let pad = Lettering.pad
   let height: Double
   let style: Style
   let artist: Artist
   let full: Double
 
-  init(_ line: Line, font: NSFont, scale: Int, style: Style, artist: Artist) {
-    self.style = style
-    self.artist = artist
-    self.height = ceil(font.ascender + 22)
-    self.line = line
-    full = line.width + 2 * pad
+  /// A line on paper, and the same line in paint.
+  struct Pictures: @unchecked Sendable {
+    let paper, paint: CGImage
+  }
+  /// Drawing a long line can take longer than a frame. Do it here, ahead of
+  /// time, and the animation never waits.
+  struct Order: @unchecked Sendable {
+    let line: Line, font: NSFont, scale: Int, style: Style, artist: Artist
+    var height: Double { ceil(font.ascender + 22) }
+    var full: Double { line.width + 2 * Lettering.pad }
+    func draw() -> Pictures { Pictures(paper: picture(painted: false), paint: picture(painted: true)) }
+  }
+  private static let desk = DispatchQueue(label: "com.leoii22.Lyridoodle.lettering", qos: .userInitiated)
+  static func prepare(_ order: Order, then: @escaping @MainActor @Sendable (Pictures) -> Void) {
+    desk.async {
+      let made = autoreleasepool { order.draw() }
+      DispatchQueue.main.async { MainActor.assumeIsolated { then(made) } }
+    }
+  }
+
+  convenience init(_ line: Line, font: NSFont, scale: Int, style: Style, artist: Artist) {
+    let order = Order(line: line, font: font, scale: scale, style: style, artist: artist)
+    self.init(order, order.draw())
+  }
+  init(_ order: Order, _ pictures: Pictures) {
+    let scale = order.scale
+    line = order.line
+    style = order.style
+    artist = order.artist
+    height = order.height
+    full = order.full
     root.anchorPoint = .zero
     root.position = CGPoint(x: line.x - pad, y: 32)
     root.masksToBounds = true
@@ -28,7 +54,7 @@ import CoreText
       let strip = painted ? color : CALayer()
       strip.contentsScale = CGFloat(scale)
       strip.frame = root.bounds
-      strip.contents = picture(font, scale: scale, painted: painted)
+      strip.contents = painted ? pictures.paint : pictures.paper
       root.addSublayer(strip)
     }
     // Specular light never leaves the letter, even over a counter or a space.
@@ -83,11 +109,47 @@ import CoreText
     return p
   }
 
+  func show(fill: Double, opacity: Double, until: Double = .infinity, time: Double? = nil) {
+    root.isHidden = false
+    root.opacity = Float(opacity)
+    root.bounds.size.width = max(0, min(full, until - line.x + pad))
+    guard root.bounds.width > 0 else {
+      root.isHidden = true
+      return
+    }
+    color.isHidden = fill <= line.x
+    guard !color.isHidden else { return }
+    let complete = fill >= (line.words.last?.right ?? line.right)
+    if complete {
+      color.mask = nil
+      shine.isHidden = true
+      return
+    }
+    if color.mask == nil { color.mask = edge }
+    let front = fill - line.x + pad
+    edge.position.x = front
+    // Settle the last few hatch marks into the previous glyph before a
+    // breath. A held space must never leave a half-painted letter hanging.
+    if let time, let finished = line.words.last(where: { $0.end <= time }) {
+      let dry = min(finished.right, fill)
+      settled.bounds.size.width = max(0, full - (fill - dry))
+      settled.opacity = Float(ease((time - finished.end) / 0.055))
+    } else {
+      settled.opacity = 0
+    }
+    let travel = time.map { fill - line.tip(at: $0 - 0.28) } ?? style.size
+    shine.isHidden = travel < 0.05
+    shine.bounds.size.width = min(2 * style.size, 10 + travel)
+    shine.opacity = Float(ease(travel / 3))
+    shine.position.x = front
+  }
+}
+
+extension Lettering.Order {
   // The grain is paper-sized, independent of the line width. Stroking one
   // giant path of overlapping marks was quadratic on long pencil captions.
-  private static var paper: [Int:CGImage] = [:]
-  private static func grain(scale:Int) -> CGImage {
-    if let cached = paper[scale] {return cached}
+  private static let grains = [1, 2, 3, 4].map(grain)
+  private static func grain(scale: Int) -> CGImage {
     let ctx = CGContext(data:nil,width:96*scale,height:40*scale,bitsPerComponent:8,bytesPerRow:0,
       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x:Double(scale),y:Double(scale))
@@ -112,17 +174,16 @@ import CoreText
         }
       }
     }
-    let grain = ctx.makeImage()!
-    paper[scale]=grain
-    return grain
+    return ctx.makeImage()!
   }
 
-  private func picture(_ font: NSFont, scale: Int, painted: Bool) -> CGImage {
+  private func picture(painted: Bool) -> CGImage {
     let ctx = CGContext(
       data: nil, width: Int(full) * scale, height: Int(height) * scale, bitsPerComponent: 8,
       bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+    let pad = Lettering.pad
     let fill = painted ? style.ink : style.paper
     func letters(_ color: NSColor) -> CTLine {
       CTLineCreateWithAttributedString(
@@ -169,7 +230,7 @@ import CoreText
         wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 13 + font.capHeight),
         options: options)
       if artist == .pencil {
-        let tooth = Self.grain(scale:scale)
+        let tooth = Self.grains[min(4, max(1, scale)) - 1]
         ctx.draw(tooth,in:CGRect(x:0,y:0,width:96,height:40),byTiling:true)
       } else {
         ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.23))
@@ -184,36 +245,5 @@ import CoreText
       }
     }
     return ctx.makeImage()!
-  }
-
-  func show(fill: Double, opacity: Double, until: Double = .infinity, time: Double? = nil) {
-    root.isHidden = false
-    root.opacity = Float(opacity)
-    root.bounds.size.width = max(0, min(full, until - line.x + pad))
-    color.isHidden = fill <= line.x
-    guard !color.isHidden else { return }
-    let complete = fill >= (line.words.last?.right ?? line.right)
-    if complete {
-      color.mask = nil
-      shine.isHidden = true
-      return
-    }
-    if color.mask == nil { color.mask = edge }
-    let front = fill - line.x + pad
-    edge.position.x = front
-    // Settle the last few hatch marks into the previous glyph before a
-    // breath. A held space must never leave a half-painted letter hanging.
-    if let time, let finished = line.words.last(where: { $0.end <= time }) {
-      let dry = min(finished.right, fill)
-      settled.bounds.size.width = max(0, full - (fill - dry))
-      settled.opacity = Float(ease((time - finished.end) / 0.055))
-    } else {
-      settled.opacity = 0
-    }
-    let travel = time.map { fill - line.tip(at: $0 - 0.28) } ?? style.size
-    shine.isHidden = travel < 0.05
-    shine.bounds.size.width = min(2 * style.size, 10 + travel)
-    shine.opacity = Float(ease(travel / 3))
-    shine.position.x = front
   }
 }

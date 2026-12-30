@@ -15,6 +15,8 @@ final class Painter {
   }
   private var tiles = [Tile]()
   private var cursor = 0
+  /// How often no tile was free. It should stay at zero.
+  private(set) var missed = 0
 
   // Metal's pipeline states are immutable. Share the compilation across
   // displays and the Settings stage, but give each stage its own surfaces.
@@ -63,7 +65,9 @@ final class Painter {
       pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
     t.usage = .renderTarget
     t.storageMode = d.hasUnifiedMemory ? .shared : .managed
-    for _ in 0..<8 {
+    // Enough for both animals while a few frames are still on their way to
+    // the screen. With too few, one would skip a step.
+    for _ in 0..<12 {
       guard
         let surface = IOSurface(properties: [
           .width: w, .height: h, .bytesPerElement: 4, .pixelFormat: 0x4247_5241,
@@ -85,7 +89,10 @@ final class Painter {
             !tiles[i].surface.isInUse
               && !pending.contains(where: { $0.1.surface === tiles[i].surface })
           })
-      else { continue }
+      else {
+        missed += 1
+        continue
+      }
       cursor = index
       let tile = tiles[index]
       let pass = MTLRenderPassDescriptor()

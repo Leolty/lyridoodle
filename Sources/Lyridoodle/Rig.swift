@@ -20,6 +20,8 @@ struct Pose {
   var stride: Double = 1
   var stretch: Double = 0
   var size: Double = 1
+  /// Height above the Dock during a hop. Below zero is behind its edge.
+  var air: Double = 0
   var opacity: Double = 1
 
   var ridge = Ridge()
@@ -33,7 +35,9 @@ struct Pose {
   static func nib(_ artist: Artist) -> Double { artist == .pencil ? 29 : -17 }
   /// Short legs take short quick steps.
   static func cycle(_ artist: Artist) -> Double { artist == .pencil ? 28 : 26 }
-  static func rubber(_ artist: Artist) -> Double { artist == .pencil ? 29 : 24 }
+  /// Where the row is rubbed out, seen from the middle, once they have turned
+  /// around. He has a rubber on his tail. Hers is a duster.
+  static func rubber(_ artist: Artist) -> Double { artist == .pencil ? 29 : 17 }
 
   static func writer(_ cue: Cue, clock: Double) -> Pose {
     let dog = cue.artist == .pencil
@@ -41,44 +45,6 @@ struct Pose {
     return Pose(
       artist: cue.artist, center: cue.tip + offset, clock: clock, travel: cue.tip,
       stride: 1 - cue.lift * 0.8, stretch: cue.lift)
-  }
-
-  static func partner(_ cue: Cue, score: Score, clock: Double) -> Pose {
-    let who = cue.artist.partner
-    let dog = who == .pencil
-    let ready = ease((cue.time - cue.passEnd + 1.35) / 1.17)
-    let home = score.home - nib(who)
-    let start = cue.oldIndex.map { score.lines[$0].departure } ?? home
-    let t = cue.oldIndex == nil ? 20 : cue.passAge
-    let length = min(5.6, min(0.70 * (cue.passEnd - cue.passStart), max(1.2, (start - home) / 215)))
-    let back = unit((t - 0.36) / length)
-    let reach = ease((t - 0.06) / 0.30)
-    // She backs up on tiptoe until her nose reaches the start of the old line.
-    let wipe = reach * (1 - ease((back - 0.46) / 0.13))
-    let turn =
-      (dog ? ease(t / 0.36) : ease((back - 0.56) / 0.12)) * (1 - ease((back - 0.87) / 0.13))
-    let rest = min(1 - ready, ease((back - 0.61) / 0.39))
-    let wait = mix(home, dog ? 56 : 39, rest)
-    let from = start - (dog ? rubber(who) : mix(nib(who), rubber(who), reach))
-    let center = mix(from, wait, back * 0.65 + ease(back) * 0.35)
-    let returning = reach * (1 - ease((back - 0.84) / 0.16))
-    let overlap = 1 - ease((abs(center - writer(cue, clock: clock).center) - 20) / 62)
-    let walking = max(returning, sin(.pi * ready)) * (1 - 0.86 * sin(turn * .pi))
-    // Keep the paws in phase on the way back. Reverse travel when the
-    // body turns, independently of the next lyric's preparation cue.
-    let directionChange = ease((back - 0.87) / 0.13)
-    let travel = mix(2 * wait - center, center, directionChange)
-    var partner = Pose(
-      artist: who, center: center, clock: clock, travel: travel,
-      writing: max(ready, 1 - ease(t / 0.28)), turn: turn, erase: wipe,
-      stride: walking, size: 1 - 0.12 * rest - 0.17 * overlap,
-      opacity: (1 - 0.2 * rest - 0.22 * returning) * (1 - 0.93 * overlap))
-    // A satisfied blink as the eraser swings round. The nose passes
-    // in front of the far eye during the first half of this pivot.
-    if dog && t < 0.36 {
-      partner.squint = ease((turn - 0.07) / 0.16) * (1 - ease((turn - 0.47) / 0.18))
-    }
-    return partner
   }
 
   var eraser: Double { center + size * Self.rubber(artist) }

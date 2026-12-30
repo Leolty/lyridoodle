@@ -1,56 +1,24 @@
 import AppKit
 
-/// A read-only bridge. Never launches Music, asks it to play, or loads artwork.
+/// Reads what the Music app is playing. It never opens Music, never presses
+/// play, and changes nothing.
 @MainActor final class Music {
-  enum State {
+  enum State: Sendable {
+    /// Music is closed or stopped.
     case stopped
-    case track(Recording, position: Double, playing: Bool)
-    case unavailable
+    /// `at` is when the position was true, on the clock of `CACurrentMediaTime`.
+    case track(Recording, position: Double, playing: Bool, at: Double)
+    /// macOS does not let us ask.
+    case denied
   }
-  private lazy var script = NSAppleScript(
-    source: """
-      if application id "com.apple.Music" is not running then return {0}
-      with timeout of 2 seconds
-        tell application id "com.apple.Music"
-          set activeState to player state
-          if activeState is stopped then return {0}
-          set currentItemRef to current track
-          set trackTitle to name of currentItemRef
-          set trackArtist to artist of currentItemRef
-          set totalSeconds to duration of currentItemRef
-          set elapsedTime to player position
-          set genreTag to ""
-          try
-            set genreTag to genre of currentItemRef
-            if genreTag is missing value then set genreTag to ""
-          end try
-          return {1, trackTitle, trackArtist, totalSeconds, elapsedTime, activeState is playing, genreTag}
-        end tell
-      end timeout
-      """)
-  func localFile(for track: Recording) -> URL? {
-    guard enabled else { return nil }
-    let script = NSAppleScript(
-      source: """
-        if application id "com.apple.Music" is not running then return {}
-        with timeout of 1 second
-          tell application id "com.apple.Music"
-            set songItem to current track
-            if class of songItem is not file track then return {}
-            return {name of songItem, artist of songItem, POSIX path of (get location of songItem)}
-          end tell
-        end timeout
-        """)
-    guard let reply = script?.executeAndReturnError(nil), reply.numberOfItems == 3,
-      reply.atIndex(1)?.stringValue == track.title, reply.atIndex(2)?.stringValue == track.artist,
-      let path = reply.atIndex(3)?.stringValue, path.hasPrefix("/")
-    else { return nil }
-    return URL(fileURLWithPath: path)
-  }
+  private static let app = "com.apple.Music"
+  private let desk = Desk()
   private var poll: Timer?
+  private var asking = false, again = false
   private var misses = 0
-  var enabled = false
+  private(set) var enabled = false
   var update: ((State) -> Void)?
+
   init() {
     for name in [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
@@ -64,7 +32,7 @@ import AppKit
   }
   @objc private func changed(_ note: Notification) {
     if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-      app.bundleIdentifier != "com.apple.Music"
+      app.bundleIdentifier != Self.app
     {
       return
     }
@@ -76,52 +44,145 @@ import AppKit
     misses = 0
     if value { sample() }
   }
+
   @objc func sample() {
     poll?.invalidate()
     guard enabled else { return }
-    guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
-    else {
+    guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.app).isEmpty else {
       update?(.stopped)
       return
     }
-    var error: NSDictionary?
-    guard let reply = script?.executeAndReturnError(&error), error == nil else {
-      let code = error?[NSAppleScript.errorNumber] as? Int
-      if code == -1743 || code == -1744 {
-        update?(.unavailable)
+    if asking {
+      again = true
+      return
+    }
+    asking = true
+    Task {
+      let answer = await desk.ask()
+      asking = false
+      guard enabled else { return }
+      if again {
+        again = false
+        sample()
         return
       }
-      // Music briefly has no current track when it crosses an album or
-      // stream boundary. Give it another sample before clearing the stage.
+      receive(answer)
+    }
+  }
+  private func receive(_ answer: Desk.Answer) {
+    switch answer {
+    case .state(let state):
+      misses = 0
+      update?(state)
+      if case .track(_, _, let playing, _) = state, playing { schedule(1.5) } else { schedule(4) }
+    case .denied:
+      update?(.denied)
+      schedule(5)
+    case .failed:
+      // Between two albums or streams, there is no current track for a moment.
       misses += 1
       if misses == 2 { update?(.stopped) }
       schedule(misses < 3 ? 0.45 : 4)
-      return
     }
-    misses = 0
-    var delay = 5.0
-    if reply.numberOfItems >= 6, let title = reply.atIndex(2)?.stringValue,
-      let artist = reply.atIndex(3)?.stringValue,
-      let length = reply.atIndex(4)?.doubleValue, let pos = reply.atIndex(5)?.doubleValue,
-      let playing = reply.atIndex(6)?.booleanValue, !title.isEmpty, !artist.isEmpty, length > 0,
-      pos.isFinite
-    {
-      update?(
-        .track(
-          Recording(
-            title: title, artist: artist, duration: length,
-            genre: reply.atIndex(7)?.stringValue ?? ""), position: max(0, pos),
-          playing: playing))
-      delay = playing ? 0.92 : 4
-    } else {
-      update?(.stopped)
-    }
-    schedule(delay)
   }
   private func schedule(_ delay: Double) {
     poll?.invalidate()
     guard enabled else { return }
-    poll = Timer.scheduledTimer(
+    let timer = Timer(
       timeInterval: delay, target: self, selector: #selector(sample), userInfo: nil, repeats: false)
+    timer.tolerance = delay > 2 ? 0.5 : 0.1
+    RunLoop.main.add(timer, forMode: .common)
+    poll = timer
+  }
+
+  /// The cover of the current song, from the Music app on this Mac.
+  func cover(of track: Recording) async -> Data? {
+    guard enabled else { return nil }
+    return await desk.cover(of: track)
+  }
+}
+
+/// Apple events wait for an answer, which can take a while when Music is busy.
+/// They wait here, on a queue of their own, and the animation goes on.
+private final class Desk: @unchecked Sendable {
+  enum Answer: Sendable {
+    case state(Music.State)
+    case denied, failed
+  }
+  private let queue = DispatchQueue(label: "com.leoii22.Lyridoodle.music", qos: .userInitiated)
+  private var script: NSAppleScript?
+
+  private static let question = """
+    if application id "com.apple.Music" is not running then return {0}
+    with timeout of 2 seconds
+      tell application id "com.apple.Music"
+        set activeState to player state
+        if activeState is stopped then return {0}
+        set theSong to current track
+        set theGenre to ""
+        try
+          set theGenre to genre of theSong
+          if theGenre is missing value then set theGenre to ""
+        end try
+        return {name of theSong, artist of theSong, duration of theSong, theGenre, activeState is not paused, player position}
+      end tell
+    end timeout
+    """
+
+  func ask() async -> Answer {
+    await withCheckedContinuation { done in
+      queue.async { done.resume(returning: self.read()) }
+    }
+  }
+  private func read() -> Answer {
+    if script == nil {
+      script = NSAppleScript(source: Self.question)
+      script?.compileAndReturnError(nil)
+    }
+    var error: NSDictionary?
+    guard let reply = script?.executeAndReturnError(&error), error == nil else {
+      let code = error?[NSAppleScript.errorNumber] as? Int
+      return code == -1743 || code == -1744 ? .denied : .failed
+    }
+    // The position is the last thing asked for.
+    let now = CACurrentMediaTime()
+    guard reply.numberOfItems == 6 else { return .state(.stopped) }
+    guard let title = reply.atIndex(1)?.stringValue, !title.isEmpty,
+      let length = reply.atIndex(3)?.doubleValue, length > 0,
+      let position = reply.atIndex(6)?.doubleValue, position.isFinite
+    else { return .state(.stopped) }
+    let song = Recording(
+      title: title, artist: reply.atIndex(2)?.stringValue ?? "", duration: length,
+      genre: reply.atIndex(4)?.stringValue ?? "")
+    return .state(
+      .track(
+        song, position: max(0, position), playing: reply.atIndex(5)?.booleanValue ?? false, at: now))
+  }
+
+  func cover(of track: Recording) async -> Data? {
+    await withCheckedContinuation { done in
+      queue.async {
+        let script = NSAppleScript(
+          source: """
+            if application id "com.apple.Music" is not running then return {}
+            with timeout of 4 seconds
+              tell application id "com.apple.Music"
+                set theSong to current track
+                if (count of artworks of theSong) is 0 then return {}
+                return {name of theSong, artist of theSong, raw data of artwork 1 of theSong}
+              end tell
+            end timeout
+            """)
+        guard let reply = script?.executeAndReturnError(nil), reply.numberOfItems == 3,
+          reply.atIndex(1)?.stringValue == track.title,
+          reply.atIndex(2)?.stringValue ?? "" == track.artist, let data = reply.atIndex(3)?.data,
+          data.count > 100, data.count < 40_000_000
+        else {
+          done.resume(returning: nil)
+          return
+        }
+        done.resume(returning: data)
+      }
+    }
   }
 }

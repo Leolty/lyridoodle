@@ -1,0 +1,476 @@
+import AppKit
+
+/// Follows the music, finds the words, and keeps the right stage on the Dock.
+@MainActor final class Conductor {
+  enum Status: Equatable {
+    case resting, hidden, waiting, paused, searching, silent, offline, denied, rehearsal
+    case singing(source: String, detail: String)
+
+    var text: String {
+      switch self {
+      case .resting: return "Not following Apple Music"
+      case .hidden: return "Hidden"
+      case .waiting: return "Waiting for Music"
+      case .paused: return "Paused"
+      case .searching: return "Looking for lyrics…"
+      case .silent: return "No timed lyrics for this song"
+      case .offline: return "Can’t reach the lyrics. Trying again soon"
+      case .denied: return "Allow Lyridoodle in Privacy & Security > Automation"
+      case .rehearsal: return "Rehearsing with our own words"
+      case .singing(let source, let detail): return "\(detail) · \(source)"
+      }
+    }
+  }
+  typealias Finder =
+    @Sendable (Recording, Bool, @escaping @Sendable (Sheet) async -> Void) async throws -> Sheet?
+
+  var style = Style.saved {
+    didSet {
+      guard !(oldValue == style) else { return }
+      if oldValue.useArtwork != style.useArtwork { loadCover() }
+      restyle()
+    }
+  }
+  /// Milliseconds. Positive draws the words later.
+  var delay = UserDefaults.standard.integer(forKey: "DelayMS")
+  var extra: Bool { UserDefaults.standard.bool(forKey: "ExtraLyrics") }
+  /// Something in the menu or in Settings has to change.
+  var changed: (() -> Void)?
+
+  private(set) var status = Status.resting { didSet { if status != oldValue { changed?() } } }
+  private(set) var song: Recording? { didSet { if song != oldValue { changed?() } } }
+  private(set) var cover: Pigment? { didSet { if cover != oldValue { changed?() } } }
+  /// What Music shows, even while it is paused and nothing is on the Dock.
+  private(set) var resting: Recording? { didSet { if resting != oldValue { changed?() } } }
+
+  let music = Music()
+  private let find: Finder
+  private let ticker = Ticker()
+  private var painter: Painter?
+  private(set) var stage: Stage?
+  private var prepared = false
+  private var rehearsing = false
+
+  private var clock = Playback()
+  private var sheet: Sheet?
+  private var voice = Opening.Voice.unknown
+  /// Where in the song the title starts, or the small credit.
+  private var began: Double?, joined: Double?
+  private var turn: (at: Double, artist: Artist)?
+  private var pending: (sheet: Sheet, at: Double, row: Double, artist: Artist)?
+  private var paused: (position: Double, since: Double)?
+  private var stopped: Double?
+  private var reading: Task<Void, Never>?, artwork: Task<Void, Never>?, restyling: Task<Void, Never>?
+  private var checked = 0.0
+  private var lastPointer: CGPoint?
+
+  init(find: Finder? = nil) {
+    self.find = find ?? { try await Lookup.shared.resolve($0, extra: $1, early: $2) }
+    music.update = { [weak self] in self?.receive($0) }
+    ticker.tick = { [weak self] in self?.frame($0) }
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(moved), name: NSWorkspace.activeSpaceDidChangeNotification,
+      object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(moved), name: NSApplication.didChangeScreenParametersNotification,
+      object: nil)
+    Task {
+      await Task.detached(priority: .userInitiated) { Painter.prepare() }.value
+      prepared = true
+      if song != nil { build() }
+    }
+  }
+
+  // MARK: What to follow
+
+  func follow() {
+    clear()
+    rehearsing = false
+    status = .waiting
+    music.setEnabled(true)
+  }
+  func rest(_ status: Status = .resting) {
+    music.setEnabled(false)
+    clear()
+    rehearsing = false
+    resting = nil
+    self.status = status
+  }
+  func rehearse() {
+    music.setEnabled(false)
+    clear()
+    rehearsing = true
+    resting = nil
+    status = .rehearsal
+    begin(Rehearsal.track, at: 0, since: CACurrentMediaTime())
+  }
+
+  func retime() {
+    delay = UserDefaults.standard.integer(forKey: "DelayMS")
+    pending = nil
+    if stage != nil { build() }
+  }
+  /// Ask again, after a file or a source was added or taken away.
+  func lookAgain() {
+    guard let track = song, !rehearsing else { return }
+    Task {
+      await Lookup.shared.forget(track)
+      guard song == track else { return }
+      sheet = nil
+      turn = nil
+      pending = nil
+      voice = .unknown
+      read(track)
+    }
+  }
+  func use(_ local: Sheet, for track: Recording) {
+    Task { await Lookup.shared.forget(track) }
+    guard song == track, stopped == nil else { return }
+    reading?.cancel()
+    sheet = nil
+    pending = nil
+    accept(local, for: track)
+  }
+
+  private func clear() {
+    reading?.cancel()
+    artwork?.cancel()
+    restyling?.cancel()
+    ticker.stop()
+    stage?.panel.orderOut(nil)
+    stage = nil
+    song = nil
+    cover = nil
+    sheet = nil
+    voice = .unknown
+    began = nil
+    joined = nil
+    turn = nil
+    pending = nil
+    paused = nil
+    stopped = nil
+    lastPointer = nil
+  }
+
+  // MARK: Music
+
+  private func lyric(_ position: Double) -> Double {
+    max(0, position - (rehearsing ? 0 : Double(delay) / 1000))
+  }
+  private func position(at time: Double) -> Double {
+    lyric(paused?.position ?? clock.position(at: time))
+  }
+  private var now: Double { position(at: CACurrentMediaTime()) }
+
+  func receive(_ state: Music.State) {
+    guard !rehearsing else { return }
+    switch state {
+    case .denied:
+      clear()
+      status = .denied
+    case .stopped:
+      resting = nil
+      guard song != nil, stopped == nil else {
+        if song == nil { status = .waiting }
+        return
+      }
+      leave()
+    case .track(let track, let position, let playing, let at):
+      resting = track
+      if !playing, song != track {
+        // Something else was chosen while it was paused. Wait for play.
+        if song != nil { clear() }
+        status = .paused
+        return
+      }
+      if song != track || (stopped != nil && playing) {
+        begin(track, at: position, since: at)
+        return
+      }
+      if stopped == nil { keepTime(position, playing: playing, at: at) }
+    }
+  }
+
+  /// Wake up and walk home.
+  private func leave() {
+    reading?.cancel()
+    artwork?.cancel()
+    status = .waiting
+    let time = CACurrentMediaTime()
+    if paused == nil { paused = (clock.position(at: time), time) }
+    stopped = time
+    if stage == nil { clear() } else { run(60) }
+  }
+
+  private func begin(_ track: Recording, at position: Double, since time: Double) {
+    let prior = stage
+    ticker.stop()
+    stage = nil
+    clear()
+    stage = prior
+    clock.reset(at: time, position: position)
+    song = track
+    let t = now
+    if t < 3.2 { began = t } else { joined = t }
+    status = rehearsing ? .rehearsal : .searching
+    loadCover()
+    if rehearsing {
+      accept(Rehearsal.sheet, for: track)
+    } else {
+      build()
+      read(track)
+    }
+  }
+
+  private func keepTime(_ position: Double, playing: Bool, at time: Double) {
+    if playing {
+      let wasPaused = paused != nil
+      paused = nil
+      let jumped = clock.sample(position, at: time, reset: wasPaused)
+      if wasPaused { statusOfSheet() }
+      if jumped && !wasPaused { seek() }
+      if wasPaused, stage != nil { run(60) }
+    } else {
+      let before = paused?.position
+      if paused == nil {
+        paused = (position, CACurrentMediaTime())
+        statusOfSheet()
+        if stage != nil { run(30) }
+      } else if let before, abs(before - position) > 0.05 {
+        paused?.position = position
+        seek()
+      }
+    }
+  }
+  private func seek() {
+    let t = now
+    if let next = pending {
+      pending = nil
+      sheet = next.sheet
+      turn = nil
+    }
+    began = t < 1.5 ? t : nil
+    joined = nil
+    if case .at(let first, _) = voice { voice = .at(first, known: t) }
+    build()
+  }
+
+  // MARK: The words
+
+  private func read(_ track: Recording) {
+    reading?.cancel()
+    let extra = extra
+    let find = find
+    reading = Task { [weak self] in
+      do {
+        let found = try await find(track, extra) { [weak self] early in
+          await self?.accept(early, for: track)
+        }
+        guard !Task.isCancelled, let self, self.song == track else { return }
+        if let found { self.accept(found, for: track) } else { self.nothing(.silent) }
+      } catch {
+        guard !Task.isCancelled, let self, self.song == track else { return }
+        guard self.sheet == nil else { return }
+        self.nothing(.offline)
+        try? await Task.sleep(for: .seconds(25))
+        guard !Task.isCancelled, self.song == track, self.sheet == nil else { return }
+        self.read(track)
+      }
+    }
+  }
+  private func nothing(_ reason: Status) {
+    guard sheet == nil else { return }
+    status = reason
+    if case .unknown = voice {
+      voice = .none(known: now)
+      if stage != nil { build(seamless: true) }
+    }
+  }
+
+  private func accept(_ found: Sheet, for track: Recording) {
+    guard song == track, stopped == nil, let first = found.rows.first else { return }
+    let t = now
+    if let current = sheet {
+      guard current.source != found.source, found.improves(current) else { return }
+      if let plan = stage?.plan, t > (current.rows.first?.start ?? 0) - 0.4 {
+        if let next = found.takeover(from: plan, after: t) {
+          pending = (found, next.at, next.row, next.artist)
+        }
+        return
+      }
+      sheet = found
+      if case .stage(let opening) = stage?.billing, t < opening.trip.leave {
+        voice = .at(first.start, known: t)
+      }
+    } else {
+      sheet = found
+      if case .stage(let opening) = stage?.billing, t >= opening.trip.leave {
+        // He has given up and left. Start with the words alone.
+        began = nil
+      }
+      voice = .at(first.start, known: t)
+    }
+    statusOfSheet()
+    build(seamless: true)
+  }
+  private func statusOfSheet() {
+    guard !rehearsing else { return }
+    if paused != nil {
+      status = .paused
+    } else if let sheet {
+      status = .singing(source: sheet.source, detail: sheet.timingDescription)
+    } else if status == .paused {
+      status = voice == .unknown ? .searching : .silent
+    }
+  }
+
+  // MARK: Paint
+
+  private func loadCover() {
+    artwork?.cancel()
+    cover = nil
+    guard style.useArtwork, let track = song, !rehearsing else { return }
+    artwork = Task {
+      guard let data = await music.cover(of: track), !Task.isCancelled else { return }
+      let paint = await Task.detached(priority: .userInitiated) { Pigment.cover(data) }.value
+      guard let paint, !Task.isCancelled, song == track else { return }
+      cover = paint
+      if stage != nil { build(seamless: true) }
+    }
+  }
+  private func restyle() {
+    restyling?.cancel()
+    guard stage != nil else { return }
+    restyling = Task {
+      try? await Task.sleep(for: .milliseconds(120))
+      if !Task.isCancelled { build() }
+    }
+  }
+
+  // MARK: The stage
+
+  @objc private func moved() {
+    guard song != nil, prepared else { return }
+    if let stage, let dock = Dock.measure(), dock.same(as: stage.dock) { return }
+    build()
+  }
+
+  private func build(seamless: Bool = false) {
+    guard prepared, let song else { return }
+    let prior = stage
+    guard let dock = Dock.measure(), dock.rect.width >= 380 else {
+      // Hidden, on the side, or behind a full-screen app. Look again soon.
+      stage = nil
+      prior?.panel.orderOut(nil)
+      ticker.run(0.5, in: nil)
+      return
+    }
+    let t = now
+    if sheet == nil, began == nil, joined.map({ t > $0 + Opening.corner }) ?? true {
+      stage = nil
+      prior?.panel.orderOut(nil)
+      ticker.stop()
+      return
+    }
+    do {
+      let scale = Int(dock.screen.backingScaleFactor)
+      if painter?.scale != scale { painter = try Painter(scale: scale) }
+      let next = try Stage(
+        dock, sheet: sheet, style: style.forSong(song, cover: cover), renderer: painter,
+        track: song, began: began, voice: voice, joined: joined, turn: turn)
+      let same: Bool
+      switch (prior?.billing, next.billing) {
+      case (.stage, .stage), (.corner, .corner), (nil, nil): same = seamless && prior?.track == song
+      default: same = false
+      }
+      next.draw(t, pointer: NSEvent.mouseLocation, state: state(CACurrentMediaTime()))
+      next.present(replacing: prior, seamless: same)
+      stage = next
+      checked = CACurrentMediaTime()
+      run(paused == nil ? next.tempo.rawValue : 30)
+    } catch {
+      NSLog("Lyridoodle can’t draw: %@", String(describing: error))
+      rest()
+    }
+  }
+  private func run(_ rate: Double) { ticker.run(rate, in: stage?.panel.contentView) }
+  private func state(_ time: Double) -> Interlude {
+    if let stopped { return .stopped(time - stopped) }
+    if let paused { return .paused(time - paused.since) }
+    return .playing
+  }
+
+  private func frame(_ time: Double) {
+    guard let stage else {
+      build()
+      return
+    }
+    let pointer = NSEvent.mouseLocation
+    let t = position(at: time)
+    if stopped != nil {
+      stage.draw(t, pointer: pointer, state: state(time))
+      if case .stopped(let age) = state(time), age > Interlude.exitTime || (age > 4 && stage.departed)
+      {
+        clear()
+        status = .waiting
+      }
+      return
+    }
+    if let paused {
+      let settled = time - paused.since >= Interlude.settleTime
+      // Nothing moves any more. Only look out for the pointer.
+      if settled, ticker.rate == 5, lastPointer == pointer { return }
+      lastPointer = pointer
+      stage.draw(t, pointer: pointer, state: state(time))
+      run(settled ? (stage.pointerSettled ? 5 : 30) : 30)
+      return
+    }
+    if let next = pending, t >= next.at {
+      pending = nil
+      sheet = next.sheet
+      turn = (next.row, next.artist)
+      began = nil
+      joined = nil
+      if case .corner(let since) = stage.billing, t < since + Opening.corner { joined = since }
+      statusOfSheet()
+      build(seamless: true)
+      return
+    }
+    stage.draw(t, pointer: pointer)
+    run(stage.tempo.rawValue)
+    if stage.plan == nil, voice != .unknown {
+      let over: Bool
+      switch stage.billing {
+      case .stage: over = stage.departed
+      case .corner(let since): over = t > since + Opening.corner
+      case nil: over = true
+      }
+      if over {
+        // The song goes on without words, and without anybody on the Dock.
+        began = nil
+        joined = nil
+        stage.panel.orderOut(nil)
+        self.stage = nil
+        ticker.stop()
+        return
+      }
+    }
+    if rehearsing, t > Rehearsal.length {
+      begin(Rehearsal.track, at: 0, since: time)
+      return
+    }
+    if time - checked > 2 {
+      checked = time
+      let dock = stage.dock
+      if pointer.y > dock.rect.maxY + dock.magnification + 20, !dock.stands { build() }
+    }
+  }
+}
+
+/// A song that doesn't exist, for trying Lyridoodle without Music.
+enum Rehearsal {
+  static let track = Recording(
+    title: "Paper Moons", artist: "The Apricot Sea", duration: 48, genre: "Folk")
+  static let sheet = Sheet(rows: Phrase.rows(Phrase.demo, from: 4.6), source: "Rehearsal")
+  static var length: Double { (sheet.rows.last?.end ?? 0) + 6 }
+}

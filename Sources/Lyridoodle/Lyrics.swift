@@ -93,10 +93,12 @@ struct Sheet: Codable, Sendable {
   let rows: [LyricRow]
   let source: String
   var detailed: Bool { rows.contains(where: { $0.exact }) }
+  /// Nothing about it is a guess.
+  var complete: Bool { rows.allSatisfy { $0.exact && !$0.estimatedEnd } }
   var timingDescription: String {
-    if !detailed { return "Estimated timing" }
+    if !detailed { return "Line timing" }
     if rows.allSatisfy(\.exact) {
-      return rows.contains { $0.estimatedEnd } ? "Word timing · inferred endings" : "Word timing"
+      return "Word timing"
     }
     return "Word and line timing"
   }
@@ -154,10 +156,49 @@ enum Timings {
     }
   }
 
+  /// Written signs differ in length. One of these takes as long as a syllable.
+  private static func size(_ text: String) -> Double {
+    text.unicodeScalars.reduce(0) { sum, c in
+      sum + ((0x3040...0x9fff).contains(c.value) || (0xac00...0xd7af).contains(c.value) ? 2.6 : 1)
+    }
+  }
+  /// Seconds for each letter, from the lines that follow each other directly.
+  /// A ballad takes three times as long over a word as a rap.
+  static func pace(_ entries: [(Double, String)], duration: Double) -> Double {
+    var each = [Double]()
+    for (i, line) in entries.enumerated() where i + 1 < entries.count {
+      let plain = line.1.replacingOccurrences(
+        of: #"<[^>]*>"#, with: "", options: .regularExpression)
+      let span = entries[i + 1].0 - line.0
+      if plain.count > 3, span > 0.3, span < 20 { each.append(span / (size(plain) + 2)) }
+    }
+    guard each.count >= 4 else { return 0.165 }
+    each.sort()
+    // Pauses only ever add time, so look below the middle.
+    return min(0.42, max(0.045, each[each.count * 2 / 5] * 1.08))
+  }
+
   static func hasWordDetail(_ tokens: [LyricToken]) -> Bool {
     guard let first = tokens.first else { return false }
     // A single span containing a whole phrase supplies only a line time.
     return tokens.count > 1 || first.text.split(whereSeparator: { $0.isWhitespace }).count == 1
+  }
+
+  /// Lines written by many hands. A second line with the same time is a
+  /// translation. A blank right after a line would leave no time to sing it.
+  private static func tidy(_ entries: [(Double, String)]) -> [(Double, String)] {
+    var kept = [(Double, String)]()
+    for entry in entries {
+      if let last = kept.last, !last.1.isEmpty, entry.0 - last.0 < 0.3 {
+        if entry.1.isEmpty || entry.0 - last.0 < 0.05 { continue }
+        if !last.1.contains("<"), !entry.1.contains("<") {
+          kept[kept.count - 1].1 += " " + entry.1
+          continue
+        }
+      }
+      kept.append(entry)
+    }
+    return kept
   }
 
   static func lrc(_ data: String, duration: Double) -> [LyricRow] {
@@ -181,6 +222,8 @@ enum Timings {
       }
     }
     entries.sort { $0.0 < $1.0 }
+    entries = tidy(entries)
+    let pace = pace(entries, duration: duration)
     var rows = [LyricRow]()
     for (i, line) in entries.enumerated() {
       let start = max(0, line.0 - offset)
@@ -201,10 +244,10 @@ enum Timings {
           tokens.append(LyricToken(text: pre, start: start, end: min(next, firstTime - offset)))
         }
       }
-      // Use the full time before the next line for ordinary phrases. A long
-      // instrumental gap or outro should not stretch a short line over it.
-      let typical = max(2.4, min(10, Double(plain.count) * 0.165))
-      let limit = next - start <= min(12, typical * 1.65) ? next : start + typical
+      // Sing until the next line, at the pace of this song. A pause between
+      // two verses should not stretch a short line across it.
+      let typical = max(1.6, min(12, (size(plain) + 2) * pace))
+      let limit = next - start <= typical * 1.5 ? next : start + typical
       var inferred = false
       for (j, mark) in marks.enumerated() {
         let end = j + 1 < marks.count ? marks[j + 1].range.location : text.length

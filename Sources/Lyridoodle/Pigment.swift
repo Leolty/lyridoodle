@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import ImageIO
 
@@ -36,18 +35,9 @@ struct Pigment: Equatable, Sendable {
     return Pigment(first: rgb(primary, 0.43), last: rgb(accent, 0.32))
   }
 
-  // Only inspect embedded pictures in local files. No artwork URL, Music
-  // catalogue search, or Apple event requesting a cloud artwork download.
-  static func embedded(in url: URL) async -> Pigment? {
-    guard url.isFileURL,
-      let info = try? url.resourceValues(forKeys: [
-        .isRegularFileKey, .volumeIsLocalKey, .isUbiquitousItemKey,
-      ]),
-      info.isRegularFile == true, info.volumeIsLocal == true, info.isUbiquitousItem != true,
-      let metadata = try? await AVURLAsset(url: url).load(.commonMetadata),
-      let item = metadata.first(where: { $0.commonKey == .commonKeyArtwork }),
-      let data = try? await item.load(.dataValue), !Task.isCancelled,
-      let source = CGImageSourceCreateWithData(data as CFData, nil),
+  /// The cover never leaves this Mac. It is looked at once, very small.
+  static func cover(_ data: Data) -> Pigment? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(
         source, 0,
         [

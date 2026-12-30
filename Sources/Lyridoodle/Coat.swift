@@ -410,6 +410,7 @@ extension Painter {
             clear*=1-.205*exp(-1.5*s.x*s.x/(reach*reach)-.19*s.y*s.y);
             ground=(1-clear)*smoothstep(-8.8,-5.,xy.y);
         }
+        ground*=1.-k.level.w; // In the air there is nothing to touch.
         float4 result=float4(rgb(0x2A1412)*ground,ground);
         float range=24.0+24*abs(face.y);
         // A ray that grazes an ear or a cheek keeps that near miss, then goes

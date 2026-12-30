@@ -1,398 +1,327 @@
 import AppKit
+import ServiceManagement
+import SwiftUI
 
-@MainActor final class Settings: NSObject {
-  let panel = NSWindow(
-    contentRect: NSRect(x: 0, y: 0, width: 526, height: 606),
-    styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered,
-    defer: false)
-  let follow = NSSwitch()
-  let status = NSTextField(labelWithString: "")
-  private let card = Preview()
-  private let faceName = NSTextField(labelWithString: "")
-  private let paintName = NSTextField(labelWithString: "")
-  private let face = NSPopUpButton()
-  private let sizes = NSSegmentedControl()
-  private let paints = NSSegmentedControl()
-  private let timeLabel = NSTextField(labelWithString: "")
-  private let delay = NSSlider()
-  private let source = NSButton()
-  private let background = NSButton()
-  private var swatches = [Swatch]()
-  private var genrePanel: NSWindow?
-  private var stage: Stage?
-  private var painter: Painter?
-  private var style: Style
-  private var animation: Timer?
-  private var began = 0.0
-  private var recording: Recording?
-  private var cover: Pigment?
-  private var sampleIndex = 0
-  private var canSample: Bool {
-    recording == nil && (style.automatic || style.family == "By genre")
-  }
+/// What the settings show, and what happens when they change.
+@MainActor final class Wardrobe: ObservableObject {
+  @Published var style: Style { didSet { if style != oldValue { onStyle?(style) } } }
+  @Published var following = false
+  @Published var status = ""
+  @Published var song: Recording?
+  @Published var cover: Pigment?
+  @Published var delay = UserDefaults.standard.integer(forKey: "DelayMS")
+  @Published var extra = UserDefaults.standard.bool(forKey: "ExtraLyrics")
+  @Published var login = SMAppService.mainApp.status == .enabled
+  @Published var trouble = false
+  /// Only for the window itself.
+  @Published var night: Bool?
+  @Published var editingGenres = false
+
   var onStyle: ((Style) -> Void)?
-  var onMusic: ((Bool) -> Void)?
-  var onTiming: (() -> Void)?
-  var onSource: (() -> Void)?
+  var onFollow: ((Bool) -> Void)?
+  var onDelay: ((Int) -> Void)?
+  var onExtra: ((Bool) -> Void)?
 
-  init(style: Style = .saved) {
-    self.style = style
+  init(style: Style) { self.style = style }
+
+  func openAtLogin(_ value: Bool) {
+    do {
+      if value { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    } catch { NSLog("Open at login: %@", error.localizedDescription) }
+    login = SMAppService.mainApp.status == .enabled
+  }
+}
+
+struct SettingsView: View {
+  @ObservedObject var wardrobe: Wardrobe
+  @Environment(\.colorScheme) private var scheme
+
+  private var look: Style { wardrobe.style.forSong(wardrobe.song ?? Self.sample, cover: wardrobe.cover) }
+  private static let sample = Recording(title: "Paper Moons", artist: "", duration: 60, genre: "Folk")
+
+  var body: some View {
+    VStack(spacing: 0) {
+      PreviewView(style: look, dark: wardrobe.night ?? (scheme == .dark))
+        .frame(width: PreviewDock.size.width, height: PreviewDock.size.height)
+        .overlay(alignment: .topTrailing) {
+          Button {
+            wardrobe.night = !(wardrobe.night ?? (scheme == .dark))
+          } label: {
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: 13, weight: .medium))
+              .foregroundStyle((wardrobe.night ?? (scheme == .dark)) ? .white.opacity(0.7) : .black.opacity(0.5))
+              .frame(width: 28, height: 28).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).padding(6)
+          .help("Try the look on a light or a dark background")
+          .accessibilityLabel("Switch the background of the preview")
+        }
+      Divider()
+      Form {
+        music
+        lettering
+        paint
+        details
+      }
+      .formStyle(.grouped)
+      .scrollContentBackground(.hidden)
+    }
+    .frame(width: PreviewDock.size.width)
+    .sheet(isPresented: $wardrobe.editingGenres) { GenreList(wardrobe: wardrobe) }
+  }
+
+  private var music: some View {
+    Section {
+      Toggle(
+        isOn: Binding(
+          get: { wardrobe.following }, set: { wardrobe.onFollow?($0) })
+      ) {
+        Text("Follow Apple Music").fontWeight(.medium)
+        Text(wardrobe.status)
+      }
+      .toggleStyle(.switch)
+      if wardrobe.trouble {
+        Button("Open Privacy & Security…") {
+          NSWorkspace.shared.open(
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+        }
+      }
+    } footer: {
+      Text(
+        "To find the words, Lyridoodle sends the title and artist of the song to LRCLIB. Nothing else leaves your Mac."
+      )
+      .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private var lettering: some View {
+    Section("Lettering") {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+        ForEach(Typeface.all, id: \.name) { face in
+          Chip(selected: wardrobe.style.family == face.name) {
+            wardrobe.style.family = face.name
+          } label: {
+            Text(face.name).font(Font(face.font(16) as CTFont)).lineLimit(1).fixedSize()
+          }
+          .help(face.label)
+          .accessibilityLabel("\(face.name), \(face.label)")
+        }
+      }
+      .padding(.vertical, 3)
+      HStack {
+        Toggle(
+          "Choose by genre",
+          isOn: Binding(
+            get: { wardrobe.style.family == Style.byGenre },
+            set: { wardrobe.style.family = $0 ? Style.byGenre : look.family }))
+        Button("Edit…") { wardrobe.editingGenres = true }
+      }
+      Picker("Size", selection: $wardrobe.style.size) {
+        ForEach(Array(zip(Style.sizes, ["Small", "Medium", "Large"])), id: \.0) { Text($1).tag($0) }
+      }
+      .pickerStyle(.segmented)
+    }
+  }
+
+  private var paint: some View {
+    Section("Paint") {
+      Toggle(
+        isOn: Binding(
+          get: { wardrobe.style.automatic },
+          set: { automatic in
+            if !automatic {
+              wardrobe.style.wash = wardrobe.style.wash ?? 0
+              wardrobe.style.ink = Style.washes[wardrobe.style.wash ?? 0].1
+            }
+            wardrobe.style.automatic = automatic
+          })
+      ) {
+        Text("Match the album cover")
+        Text("Songs without a cover get a colour of their own.")
+      }
+      HStack(spacing: 0) {
+        ForEach(0..<12, id: \.self) { i in
+          let wash = i >= 6 ? i - 6 : nil
+          let first = Style.colors[i % 6]
+          Swatch(
+            first: first.1, last: wash.map { Style.washes[$0].2 } ?? first.1,
+            selected: !wardrobe.style.automatic && wardrobe.style.wash == wash
+              && wardrobe.style.ink == first.1
+          ) {
+            var style = wardrobe.style
+            style.automatic = false
+            style.wash = wash
+            style.ink = first.1
+            wardrobe.style = style
+          }
+          .help(wash.map { Style.washes[$0].0 } ?? first.0)
+          .accessibilityLabel(wash.map { Style.washes[$0].0 } ?? first.0)
+          if i < 11 { Spacer(minLength: 0) }
+        }
+      }
+      .padding(.vertical, 2)
+    }
+  }
+
+  private var details: some View {
+    Section {
+      LabeledContent {
+        HStack(spacing: 8) {
+          Slider(
+            value: Binding(
+              get: { Double(wardrobe.delay) }, set: { wardrobe.delay = Int(($0 / 50).rounded()) * 50 }),
+            in: -1500...1500
+          ) { editing in
+            if !editing { wardrobe.onDelay?(wardrobe.delay) }
+          }
+          .frame(width: 190)
+          .accessibilityLabel("Timing of the lyrics")
+          Button("Reset") {
+            wardrobe.delay = 0
+            wardrobe.onDelay?(0)
+          }
+          .disabled(wardrobe.delay == 0)
+        }
+      } label: {
+        Text("Timing")
+        Text(
+          wardrobe.delay == 0
+            ? "As it comes"
+            : "\(abs(wardrobe.delay)) ms \(wardrobe.delay < 0 ? "earlier" : "later")")
+      }
+      Toggle(
+        isOn: Binding(
+          get: { wardrobe.extra },
+          set: {
+            wardrobe.extra = $0
+            wardrobe.onExtra?($0)
+          })
+      ) {
+        Text("Also ask LyricsDB")
+        Text("Finds more songs with word timing. It gets the title and artist, too.")
+      }
+      Toggle(
+        "Open at login",
+        isOn: Binding(get: { wardrobe.login }, set: { wardrobe.openAtLogin($0) }))
+    } footer: {
+      HStack {
+        Text("Lyridoodle \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+        Spacer()
+        Link("Website", destination: URL(string: "https://leoii22.com/lyridoodle/")!)
+        Link("Report a problem", destination: URL(string: "https://github.com/Leolty/lyridoodle/issues")!)
+      }
+      .font(.caption).foregroundStyle(.secondary)
+    }
+  }
+}
+
+private struct Chip<Label: View>: View {
+  var selected: Bool
+  var action: () -> Void
+  @ViewBuilder var label: Label
+  var body: some View {
+    Button(action: action) {
+      label.frame(maxWidth: .infinity).frame(height: 36)
+        .background(
+          RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .fill(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.045)))
+        .overlay(
+          RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+private struct Swatch: View {
+  var first: Int, last: Int
+  var selected: Bool
+  var action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      Circle()
+        .fill(
+          LinearGradient(
+            colors: [Color(nsColor: Style.color(first)), Color(nsColor: Style.color(last))],
+            startPoint: .topLeading, endPoint: .bottomTrailing))
+        .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+        .frame(width: 24, height: 24)
+        .padding(4)
+        .overlay(Circle().strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2))
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+private struct GenreList: View {
+  @ObservedObject var wardrobe: Wardrobe
+  @Environment(\.dismiss) private var dismiss
+  var body: some View {
+    VStack(spacing: 0) {
+      Form {
+        Section("Lettering by genre") {
+          ForEach(Style.genres.indices, id: \.self) { i in
+            Picker(
+              Style.genres[i].name,
+              selection: Binding(
+                get: { wardrobe.style.mapped(i) },
+                set: { face in
+                  var style = wardrobe.style
+                  var map = style.assignments ?? [:]
+                  map[Style.genres[i].name] = face
+                  style.assignments = map
+                  style.family = Style.byGenre
+                  wardrobe.style = style
+                })
+            ) {
+              ForEach(Typeface.all, id: \.name) { Text($0.name).tag($0.name) }
+            }
+          }
+        }
+      }
+      .formStyle(.grouped)
+      HStack {
+        Button("Restore Defaults") { wardrobe.style.assignments = nil }
+          .disabled(wardrobe.style.assignments == nil)
+        Spacer()
+        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+      }
+      .padding(16)
+    }
+    .frame(width: 380, height: 520)
+  }
+}
+
+@MainActor final class SettingsWindow: NSObject, NSWindowDelegate {
+  let window: NSWindow
+  var onClose: (() -> Void)?
+  init(_ wardrobe: Wardrobe) {
+    window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: CGSize(width: PreviewDock.size.width, height: 760)),
+      styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered,
+      defer: false)
     super.init()
-    panel.isReleasedWhenClosed = false
-    panel.title = "Lyridoodle"
-    panel.titlebarAppearsTransparent = true
-    panel.titleVisibility = .hidden
-    panel.backgroundColor = Style.adaptive(0xFBFAF8, 0x242428)
-    panel.center()
-    panel.setFrameAutosaveName("LyridoodleStudio")
-    panel.isMovableByWindowBackground = true
-    let body = panel.contentView!
-    func add(_ view: NSView, _ x: Int, _ y: Int, _ w: Int, _ h: Int) {
-      view.frame = CGRect(x: x, y: 606 - y - h, width: w, height: h)
-      body.addSubview(view)
-    }
-    func label(_ title: String, _ y: Int) {
-      let view = NSTextField(labelWithString: title)
-      view.font = .systemFont(ofSize: 13, weight: .semibold)
-      add(view, 26, y, 156, 20)
-    }
-    func detail(_ view: NSTextField, _ x: Int, _ y: Int, _ width: Int) {
-      view.font = .systemFont(ofSize: 11.5)
-      view.textColor = .secondaryLabelColor
-      view.lineBreakMode = .byTruncatingTail
-      add(view, x, y, width, 18)
-    }
-    func separator(_ y: Int) {
-      let rule = NSBox()
-      rule.boxType = .separator
-      add(rule, 26, y, 474, 1)
-    }
-    func link(_ title: String, _ x: Int, _ y: Int, _ width: Int, _ action: Selector) {
-      let b = NSButton(title: title, target: self, action: action)
-      b.isBordered = false
-      b.font = .systemFont(ofSize: 12, weight: .medium)
-      b.contentTintColor = Style.adaptive(0x4363AA, 0xACC7FF)
-      add(b, x, y, width, 24)
-    }
-    func segments(_ view: NSSegmentedControl, _ titles: [String], _ y: Int) {
-      view.segmentCount = titles.count
-      view.trackingMode = .selectOne
-      view.segmentStyle = .rounded
-      for (i, title) in titles.enumerated() {
-        view.setLabel(title, forSegment: i)
-        view.setWidth(98, forSegment: i)
-      }
-      view.target = self
-      view.action = #selector(selectSegment)
-      add(view, 184, y, 318, 28)
-    }
-    add(card, 0, 0, 526, 143)
-    card.wantsLayer = true
-    card.layer?.masksToBounds = true
-    card.replay = { [weak self] in self?.nextSong() }
-    for (i, button) in [background, NSButton()].enumerated() {
-      let hint = i == 0 ? "Switch preview background" : "Replay the preview"
-      button.isBordered = false
-      button.image = NSImage(
-        systemSymbolName: i == 0 ? "circle.lefthalf.filled" : "arrow.clockwise",
-        accessibilityDescription: hint)
-      button.imagePosition = .imageOnly
-      button.toolTip = hint
-      button.target = self
-      button.action = i == 0 ? #selector(light) : #selector(replay)
-      add(button, 456 + i * 28, 9, 26, 25)
-    }
-    label("Follow Apple Music", 163)
-    detail(status, 26, 183, 420)
-    add(follow, 458, 166, 42, 26)
-    follow.setAccessibilityLabel("Follow Apple Music")
-    follow.target = self
-    follow.action = #selector(music)
-    separator(212)
-    label("Lettering", 232)
-    detail(faceName, 26, 252, 465)
-    face.setAccessibilityLabel("Lettering")
-    populate(face, all: true)
-    face.target = self
-    face.action = #selector(chooseFont)
-    add(face, 184, 223, 206, 29)
-    link("Edit genres…", 399, 225, 101, #selector(editGenres))
-    label("Size", 286)
-    segments(sizes, ["Small", "Medium", "Large"], 278)
-    sizes.setAccessibilityLabel("Lyric size")
-    separator(321)
-    label("Paint", 344)
-    segments(paints, ["Per song", "Album", "Favorite"], 336)
-    paints.setAccessibilityLabel("Paint selection")
-    paints.setToolTip(
-      "Use embedded art in local songs. Other songs use their usual palette.", forSegment: 1)
-    detail(paintName, 26, 365, 470)
-    for (i, title) in (Style.colors.map { $0.0 } + Style.washes.map { $0.0 }).enumerated() {
-      let button = Swatch()
-      button.tag = i
-      button.isBordered = false
-      button.title = title
-      button.toolTip = title + (i >= 6 ? " · wash" : " · solid")
-      button.setAccessibilityLabel(button.toolTip)
-      button.target = self
-      button.action = #selector(change)
-      swatches.append(button)
-      add(button, 23 + i * 39 + (i >= 6 ? 12 : 0), 387, 36, 36)
-    }
-    separator(436)
-    label("Lyric timing", 457)
-    detail(timeLabel, 26, 476, 146)
-    delay.minValue = -2000
-    delay.maxValue = 2000
-    delay.integerValue = UserDefaults.standard.integer(forKey: "DelayMS")
-    delay.target = self
-    delay.action = #selector(changeTime)
-    delay.isContinuous = false
-    delay.setAccessibilityLabel("Lyric delay in milliseconds")
-    delay.toolTip = "Drag left for earlier lyrics, right for later. Changes apply on release."
-    add(delay, 185, 455, 245, 23)
-    link("Reset", 444, 453, 56, #selector(zero))
-    detail(NSTextField(labelWithString: "Earlier"), 186, 477, 60)
-    detail(NSTextField(labelWithString: "Later"), 397, 477, 48)
-    updateTime()
-    separator(505)
-    source.setButtonType(.switch)
-    source.title = "Try LyricsDB when word timing is missing"
-    source.font = .systemFont(ofSize: 12, weight: .medium)
-    source.state = UserDefaults.standard.bool(forKey: "ExtraLyrics") ? .on : .off
-    source.target = self
-    source.action = #selector(extra)
-    add(source, 24, 517, 363, 22)
-    link("Reset look", 414, 516, 88, #selector(reset))
-    let privacy = NSTextField(
-      wrappingLabelWithString:
-        "Only title and artist go to LRCLIB and, if enabled, LyricsDB. AMLL matches locally and loads files from GitHub. Artwork and timing stay on your Mac."
-    )
-    privacy.font = .systemFont(ofSize: 11.5)
-    privacy.textColor = .secondaryLabelColor
-    add(privacy, 26, 544, 470, 54)
-    refresh()
+    let room = (NSScreen.main?.visibleFrame.height ?? 900) - 30
+    window.title = "Lyridoodle"
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.isReleasedWhenClosed = false
+    window.isMovableByWindowBackground = true
+    window.delegate = self
+    let content = NSHostingView(rootView: SettingsView(wardrobe: wardrobe))
+    content.safeAreaRegions = []
+    content.sizingOptions = []
+    window.contentView = content
+    window.setContentSize(CGSize(width: PreviewDock.size.width, height: min(820, room)))
+    window.center()
+    window.setFrameAutosaveName("LyridoodleSettings")
   }
-
-  private func populate(_ popup: NSPopUpButton, all: Bool) {
-    for name in Style.fonts where all || name != "By genre" {
-      popup.addItem(withTitle: name)
-      if name != "By genre" {
-        popup.lastItem?.attributedTitle = NSAttributedString(
-          string: name, attributes: [.font: Style(family: name, size: 14).font])
-      }
-    }
-  }
-  @objc private func editGenres() {
-    let h = 100 + Style.genres.count * 32
-    let sheet = NSWindow(
-      contentRect: CGRect(x: 0, y: 0, width: 386, height: h), styleMask: [.titled],
-      backing: .buffered, defer: false)
-    sheet.title = "Lettering by genre"
-    let view = sheet.contentView!
-    for (i, group) in Style.genres.enumerated() {
-      let y = h - 44 - i * 32
-      let label = NSTextField(labelWithString: group.name)
-      label.frame = CGRect(x: 27, y: y + 3, width: 116, height: 20)
-      let select = NSPopUpButton()
-      populate(select, all: false)
-      select.selectItem(withTitle: style.mapped(i))
-      select.tag = i
-      select.target = self
-      select.action = #selector(assignment)
-      select.setAccessibilityLabel(group.name)
-      select.frame = CGRect(x: 144, y: y, width: 216, height: 27)
-      view.addSubview(label)
-      view.addSubview(select)
-    }
-    let apply = NSButton(title: "Done", target: self, action: #selector(done))
-    apply.keyEquivalent = "\r"
-    apply.frame = CGRect(x: 261, y: 16, width: 100, height: 30)
-    view.addSubview(apply)
-    let restore = NSButton(title: "Restore Defaults", target: self, action: #selector(resetGenres))
-    restore.frame = CGRect(x: 19, y: 16, width: 151, height: 30)
-    view.addSubview(restore)
-    genrePanel = sheet
-    panel.beginSheet(sheet)
-  }
-  @objc private func resetGenres() {
-    style.assignments = nil
-    style.family = "By genre"
-    for case let popup as NSPopUpButton in genrePanel?.contentView?.subviews ?? [] {
-      popup.selectItem(withTitle: style.mapped(popup.tag))
-    }
-    apply()
-  }
-  @objc private func done() {
-    if let genrePanel { panel.endSheet(genrePanel) }
-    genrePanel = nil
-  }
-  @objc private func assignment(_ popup: NSPopUpButton) {
-    var map = style.assignments ?? [:]
-    map[Style.genres[popup.tag].name] = popup.titleOfSelectedItem
-    style.assignments = map
-    style.family = "By genre"
-    apply()
-  }
-  @objc private func chooseFont() {
-    style.family = face.titleOfSelectedItem ?? "By genre"
-    apply()
-  }
-  @objc private func selectSegment(_ sender: NSSegmentedControl) {
-    guard sender.selectedSegment >= 0 else { return }
-    if sender === sizes {
-      style.size = Style.sizes[sender.selectedSegment]
-    } else {
-      style.automatic = sender.selectedSegment != 2
-      style.album = sender.selectedSegment == 1
-    }
-    apply()
-  }
-  @objc private func light() {
-    card.dark = !card.isDark
-    for case let b as NSButton in panel.contentView!.subviews where b.image != nil {
-      b.contentTintColor = card.isDark ? .white : .darkGray
-    }
-  }
-  func focusTiming() {
-    panel.makeFirstResponder(delay)
-    NSAccessibility.post(element: delay, notification: .focusedUIElementChanged)
-  }
-  private func updateTime() {
-    let ms = Int((delay.doubleValue / 50).rounded()) * 50
-    timeLabel.stringValue =
-      ms == 0 ? "No adjustment" : "\(abs(ms)) ms " + (ms < 0 ? "earlier" : "later")
-  }
-  @objc private func zero() {
-    delay.integerValue = 0
-    changeTime()
-  }
-  @objc private func changeTime() {
-    updateTime()
-    let ms = Int((delay.doubleValue / 50).rounded()) * 50
-    delay.integerValue = ms
-    UserDefaults.standard.set(ms, forKey: "DelayMS")
-    onTiming?()
-  }
-  @objc private func extra() {
-    UserDefaults.standard.set(source.state == .on, forKey: "ExtraLyrics")
-    onSource?()
-  }
-  @objc private func nextSong() {
-    if canSample {
-      sampleIndex = (sampleIndex + 1) % Sampler.tracks.count
-      refresh()
-    } else {
-      replay()
-    }
-  }
-  func show(following: Bool, message: String, recording: Recording?, cover: Pigment? = nil) {
-    self.cover = cover
-    self.recording = recording
-    follow.state = following ? .on : .off
-    status.stringValue = message
+  func show() {
     NSApp.activate(ignoringOtherApps: true)
-    panel.makeKeyAndOrderFront(nil)
-    refresh()
+    window.makeKeyAndOrderFront(nil)
   }
-
-  func nowPlaying(_ recording: Recording?, cover: Pigment? = nil) {
-    guard panel.isVisible, self.recording != recording || self.cover != cover else { return }
-    self.cover = cover
-    self.recording = recording
-    refresh()
-  }
-
-  private func refresh() {
-    let current = recording ?? Sampler.tracks[sampleIndex]
-    let sample = style.forSong(current, cover: cover)
-    card.toolTip = canSample ? "Try another sample song" : "Replay a handoff"
-    card.setAccessibilityLabel(card.toolTip)
-    face.selectItem(withTitle: style.family)
-    sizes.selectedSegment = Style.sizes.firstIndex(of: style.size) ?? 1
-    paints.selectedSegment = style.useArtwork ? 1 : style.automatic ? 0 : 2
-    for b in swatches {
-      b.selected =
-        !style.automatic
-        && (style.wash.map { b.tag == $0 + Style.colors.count }
-          ?? (b.tag < Style.colors.count && Style.colors[b.tag].1 == style.ink))
-    }
-    let group = Style.genres[Style.group(current.genre)].name
-    let desc = sample.faceLabel
-    faceName.stringValue =
-      (style.family == "By genre" ? group + " · " + sample.family + " · " : "") + desc + " · "
-      + String(format: "%g pt", sample.font.pointSize)
-    let paint =
-      Style.washes.first(where: { $0.1 == sample.ink && $0.2 == sample.paintEnd })?.0 ?? Style
-      .colors.first(where: { $0.1 == sample.ink })?.0 ?? "Custom"
-    paintName.stringValue =
-      style.useArtwork
-      ? (cover == nil ? "No local cover · " + paint : "From local album artwork")
-      : paint + (sample.endInk == nil ? " · solid" : " · wash")
-    guard let screen = panel.screen ?? NSScreen.main else { return }
-    let scale = Int(screen.backingScaleFactor)
-    if painter?.scale != scale { painter = try? Painter(scale: scale) }
-    let dock = Dock(
-      screen: screen, rect: CGRect(x: 0, y: 0, width: 526, height: 48), window: 0, magnification: 0,
-      tile: 42)
-    guard
-      let next = try? Stage(
-        dock, style: sample, phrases: Sampler.phrases(for: sample.font), renderer: painter,
-        centered: true)
-    else { return }
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    stage?.root.removeFromSuperlayer()
-    stage = next
-    // Paws rest on the divider, so the edge of the preview reads as the ground.
-    next.root.frame.origin.y = 3 - Painter.baseline
-    card.layer?.addSublayer(next.root)
-    CATransaction.commit()
-    replay()
-  }
-
-  @objc private func replay() {
-    animation?.invalidate()
-    began = CACurrentMediaTime()
-    animate()
-    if panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-      let timer = Timer(
-        timeInterval: 1 / 30, target: self, selector: #selector(animate), userInfo: nil,
-        repeats: true)
-      RunLoop.main.add(timer, forMode: .common)
-      animation = timer
-    }
-  }
-
-  @objc private func animate() {
-    guard let stage else {
-      animation?.invalidate()
-      return
-    }
-    let t = CACurrentMediaTime() - began
-    let finish = stage.score.duration
-    let position = 1.36 + max(0, t - 0.36)
-    stage.draw(min(position, finish + 1.36), pointer: CGPoint(x: -500, y: 500))
-    if position >= finish + 1.36 || !panel.isVisible { animation?.invalidate() }
-  }
-
-  @objc private func change(_ button: Swatch) {
-    let n = Style.colors.count
-    style.automatic = false
-    style.album = false
-    style.wash = button.tag >= n ? button.tag - n : nil
-    style.ink = Style.colors[button.tag % n].1
-    apply()
-  }
-  private func apply() {
-    style.save()
-    refresh()
-    onStyle?(style)
-  }
-  @objc private func music() { onMusic?(follow.state == .on) }
-  @objc private func reset() {
-    sampleIndex = 0
-    style = Style()
-    apply()
-  }
+  func windowWillClose(_ notification: Notification) { onClose?() }
 }

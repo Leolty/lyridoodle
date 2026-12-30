@@ -65,22 +65,6 @@ import Testing
       .isEmpty)
 }
 
-@Test func rehearsalAtEverySize() {
-  let text = String(repeating: "Blue ink on my paws, ", count: 8)
-  let sheet = Sheet(
-    rows: [LyricRow(tokens: Timings.estimate(text, from: 1, to: 60), exact: false)], source: "Test")
-  for size in [15.0, 22.0, 34.0] {
-    let score = Score(width: 485, sheet: sheet, style: Style(size: size))
-    #expect(score.lines.count > 1)
-    #expect(score.lines.map(\.text).joined() == text)
-    for line in score.lines { #expect(line.right <= 485 - Score.margin) }
-    for t in stride(from: 0.0, to: 65, by: 0.05) {
-      let cue = score.cue(at: t)
-      #expect(cue.tip.isFinite && cue.tip <= 485 - Score.margin)
-    }
-  }
-}
-
 @Test func featuredArtistsAndVersions() {
   let track = Recording(
     title: "Silver paws (feat. Paper Bird) ", artist: "Ink, Paper Bird & Kit", duration: 211)
@@ -90,12 +74,125 @@ import Testing
   #expect(!track.matches("Silver Paws (Demo)", "Ink"))
   #expect(!track.matches("Silver Paws", "Paper Bird"))
 }
-@Test func erasingEnds() {
-  let s = Score(width: 1670)
-  for t in [11.1, 21.5] {
-    let pose = Pose.partner(s.cue(at: t), score: s, clock: t)
-    let point = pose.bones()[pose.artist == .pencil ? 22 : 15].end
-    #expect(abs(point.y + point.w - 40) < 0.12)
-    #expect(abs(pose.center + Double(pose.across(point)) - pose.eraser) < 0.15)
+
+private actor Library {
+  private(set) var calls = [URL]()
+  private(set) var early: Sheet?
+  let networkDown: Bool
+  init(networkDown: Bool = false) { self.networkDown = networkDown }
+  func save(_ sheet: Sheet) { early = sheet }
+  func fetch(_ url: URL) throws -> Data {
+    calls.append(url)
+    if url.host == "lrclib.net" {
+      if networkDown { throw URLError(.timedOut) }
+      return Data(
+        #"[{"trackName":"incomplete"},{"trackName":"Tin Boat","artistName":"Apricot","duration":20,"syncedLyrics":"[00:01]My paper sea\n[00:05]A spoon of sky"}]"#
+          .utf8)
+    }
+    if url.lastPathComponent.hasSuffix("jsonl") {
+      return Data(
+        #"{"metadata":[["musicName",["Tin Boat"]],["artists",["Apricot"]]],"rawLyricFile":"one.ttml"}"#
+          .utf8)
+    }
+    return Data(
+      """
+        <tt:tt xmlns:tt="http://www.w3.org/ns/ttml"><tt:body><tt:p begin="1s" dur="3s"><tt:span begin="1s" dur="1s">My </tt:span><tt:span begin="2s" dur="1s">paper </tt:span><tt:span begin="3s" dur="1s">sea</tt:span></tt:p><tt:p begin="5s" dur="2s"><tt:span begin="5s" dur="1s">A spoon </tt:span><tt:span begin="6s" dur="1s">of sky</tt:span></tt:p></tt:body></tt:tt>
+      """.utf8)
   }
+}
+
+@Test(arguments: [false, true]) func twoSourcesAtOnce(networkDown: Bool) async throws {
+  let track = Recording(
+    title: "Tin Boat (2021 Remaster)", artist: "Apricot", duration: 20, genre: "Private genre")
+  let library = Library(networkDown: networkDown)
+  let lookup = Lookup(fetch: { try await library.fetch($0) })
+  let found = try #require(try await lookup.resolve(track) { await library.save($0) })
+  #expect(found.complete && found.source == "AMLL" && found.rows.first?.text == "My paper sea")
+  // Lines are there first, and the time of every word a little later.
+  #expect(await library.early?.source == (networkDown ? nil : "LRCLIB"))
+  _ = try await lookup.resolve(track) { _ in Issue.record("Asked twice for the same song") }
+  let calls = await library.calls
+  #expect(calls.count == 3)
+  // Only the title and the artist leave the Mac, and only for the search.
+  #expect(calls.allSatisfy { !$0.absoluteString.contains("Private") })
+  #expect(calls.filter { $0.host != "lrclib.net" }.allSatisfy { $0.query == nil })
+}
+
+@Test(arguments: [true, false]) func lyricsDBOnlyWhenAllowed(_ allow: Bool) async throws {
+  let track = Recording(title: "Dots + Dashes", artist: "Poppy & Co", duration: 18, genre: "Jazz")
+  let lookup = Lookup(fetch: { url in
+    if url.host == "lrclib.net" { return Data("[]".utf8) }
+    if url.lastPathComponent.hasSuffix("jsonl") {
+      return Data(#"{"metadata":[["musicName",["Other"]]],"rawLyricFile":"other.ttml"}"#.utf8)
+    }
+    #expect(allow)
+    let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(fields.map(\.name) == ["title", "artist", "format"])
+    #expect(fields.first?.value == track.title)
+    return Data(
+      "<tt><body><p begin='1s' end='4s'><span begin='1s' end='2s'>My </span><span begin='2s' end='4s'>ink</span></p></body></tt>"
+        .utf8)
+  })
+  let answer = try await lookup.resolve(track, extra: allow) { _ in }
+  #expect(answer?.source == (allow ? "LyricsDB" : nil))
+}
+
+@Test func matchingSafeguards() {
+  let original = Recording(
+    title: "Tin Boat (feat. Plum) - Live", artist: "Apricot & Plum", duration: 22)
+  #expect(original.matches("Tin Boat - Live", "Apricot"))
+  #expect(!original.matches("Tin Boat", "Apricot"))
+  #expect(!original.matches("Tin Boat - Live", "Apricot & Peach"))
+  #expect(!original.matches("Tin Boat - Remix", "Apricot"))
+  #expect(Recording.base("Boat - Remastered 2024") == "Boat")
+}
+
+@Test func wordsAndEstimates() throws {
+  let sung = Timings.lrc("[00:01.0]My <00:01.4>tin <00:01.9>boat<00:02.2>", duration: 8)
+  #expect(sung.first?.exact == true && sung.first?.tokens.count == 3)
+  let open = Timings.lrc(
+    "[00:01.00]<00:01.00>A <00:02.00>window\n[00:04.80]Cup of sky", duration: 18)
+  #expect(open.first?.estimatedEnd == true && (2.3...4.8).contains(open.first?.end ?? 0))
+  // One stamp for a whole phrase is only the time of a line.
+  #expect(Timings.lrc("[00:01.00]<00:01.00>All in a single span", duration: 15).first?.exact == false)
+}
+
+@Test func linesByManyHands() {
+  // A translation with the same time, a blank with no time to sing, and two
+  // lines on top of each other.
+  let rows = Timings.lrc(
+    "[00:01.00]Paper sea\n[00:01.00]Mer de papier\n[00:05.00]A spoon of sky\n[00:05.10]\n[00:20.00]One\n[00:20.10]and two\n[00:24.00]Three",
+    duration: 40)
+  #expect(rows.map(\.text) == ["Paper sea", "A spoon of sky", "One and two", "Three"])
+  #expect(rows[1].end - rows[1].start > 1.5)
+}
+
+@Test func paceOfTheSong() {
+  func song(_ every: Double) -> [LyricRow] {
+    let text = (0..<12).map {
+      String(format: "[%02d:%05.2f]A little boat of paper", Int(Double($0) * every) / 60,
+        (Double($0) * every).truncatingRemainder(dividingBy: 60))
+    }
+    return Timings.lrc(text.joined(separator: "\n") + "\n[05:00.00]The end", duration: 330)
+  }
+  // The same words last longer in a slow song, also before a pause.
+  let slow = song(8)[11], fast = song(1.7)[11]
+  #expect(slow.end - slow.start > 6 && fast.end - fast.start < 3)
+}
+
+@Test func filesOfYourOwn() throws {
+  let track = Recording(title: "Dots + Dashes", artist: "Poppy & Co", duration: 18)
+  let text = Data("[00:01.00]<00:01.00>A <00:02.00>window<00:03.00>\n[00:04.00]Clouds in my coat".utf8)
+  let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let store = Archive(cache: folder.appending(path: "cache"), library: folder.appending(path: "own"))
+  let own = try #require(Archive.parse(text, duration: 18, source: Archive.own))
+  try store.store(Sheet(rows: own.rows, source: "LyricsDB"), for: track)
+  #expect(store.read(track, extra: false) == nil)
+  #expect(store.read(track, extra: true)?.source == "LyricsDB")
+  try store.store(own, for: track, manual: true)
+  #expect(store.read(track, extra: true)?.source == Archive.own)
+  try store.remove(track)
+  #expect(!store.imported(track))
+  #expect(Archive.parse(Data("[99:00]Too late".utf8), duration: 18, source: "Test") == nil)
 }
