@@ -18,7 +18,7 @@ extension Painter {
     // One pipeline per animal, so neither pays for the other.
     constant bool dog [[function_constant(0)]];
     constant bool plush [[function_constant(1)]];
-    #define UNIT (dog?.135f:.130f)
+    #define UNIT (dog?.139f:.135f)
 
     float join(float a,float b,float w) {
         float f=saturate(.5+.5*(b-a)/w);
@@ -55,12 +55,12 @@ extension Painter {
     // The eyes are glass balls set into the skull, half turned to the side, so
     // they read from the front and in profile. Both share one mirrored socket.
     // RIM is the middle of the opening, on a gently flattened side of the face.
-    #define RIM (dog?float3(61.,5.8,39.):float3(50.,2.6,35.6))
-    #define SOCKET (dog?float3(.911,.050,.409):float3(.896,.045,.442))
+    #define RIM (dog?float3(63.5,5.4,34.6):float3(51.5,2.6,33.3))
+    #define SOCKET (dog?float3(.924,.050,.379):float3(.896,.045,.442))
     #define BALL 44.4f
     #define SUNK 39.4f
     #define EYE (RIM-SOCKET*SUNK)
-    #define APERTURE (dog?18.1f:16.9f)
+    #define APERTURE (dog?17.5f:16.9f)
     // Across towards the ear, up, and the distance from the middle of the ball.
     float3 eyeSpace(float3 q) {
         float3 n=SOCKET;
@@ -71,7 +71,7 @@ extension Painter {
     // A wide almond. The lids meet in a soft corner, low on the outside.
     float eyeRound(float3 e) {
         // The lower lid hugs the cheek. The corners ease inward above it.
-        float2 v=e.xy*float2(dog?.88:.815,1.);
+        float2 v=e.xy*float2(dog?.92:.86,1.);
         float x=v.x/APERTURE, t=max(x,0.);
         v.y+=(dog?2.1:4.2)*t*t;
         v.y*=1.+(dog?.07:.18)*x*x;
@@ -87,7 +87,7 @@ extension Painter {
         return -31.2+(a<9.?.029:.030)*(a-9.)*(a-9.);
     }
     float mouthAt(float3 q,float open) {
-        float w=dog?25.8:mix(11.,15.,open),h=max(.01,open)*(dog?24.5:17.);
+        float w=dog?21.2:mix(11.,15.,open),h=max(.01,open)*(dog?21.5:17.);
         float top=lipLine(q.z,open);
         float2 v=float2(q.z,q.y-top);
         // A rounded scoop below the curved upper lip. Carry the low
@@ -100,7 +100,7 @@ extension Painter {
     // The shaved wood of the pencil is bare. Everything else is plush.
     float cone0(float3 q) {
         float3 c=q*float3(1,1,.76);
-        return stroke(c,float4(52,-17,0,27.),float4(125,-14,0,15.5));
+        return stroke(c,float4(50,-17,0,25.5),float4(119,-15,0,14.7));
     }
 
     struct Field {
@@ -119,24 +119,24 @@ extension Painter {
         float past=max(0.,e.x-17.);
         float side=dot(m-RIM,SOCKET)-(dog?2.0:1.8)-min(.014*past*past,20.);
         if(dog) {
-            d=egg(q-float3(-2,1,0),float3(77.5,73.5,73));
+            d=egg(q-float3(-2,1,0),float3(74.29,70.5,74.97));
             d=carve(d,-side,9.);
-            d=join(d,egg(q-float3(35,-31-2.*open,0),float3(58,36.,54.)),12.);
-            d=join(d,egg(q-float3(68,-43.-2.*open,0),float3(30,19.9+4.7*open,32)),11.);
+            d=join(d,egg(q-float3(26.5,-30.9-2.*open,0),float3(61.03,41.31,55.88)),12.);
+            d=join(d,egg(q-float3(71,-41.-2.*open,0),float3(30,18.4+4.2*open,32)),12.);
             // The pencil: a long smooth cone, a little fuller underneath.
             float3 c=q*float3(1,1,.74);
-            float cone=stroke(c,float4(48,-14,0,22.),float4(118,-11.5,0,12.4));
-            cone=join(cone,egg(q-float3(96,-20.,0),float3(28,16.5,29.5)),10.);
-            d=join(d,cone,8.);
+            float cone=stroke(c,float4(44,-15,0,19.5),float4(112,-13.4,0,11.8));
+            cone=join(cone,egg(q-float3(91,-21.,0),float3(27,14.5,26.5)),10.);
+            d=join(d,cone,15.);
         } else {
-            d=egg(q-float3(-3,5,0),float3(60,60,76));
+            d=egg(q-float3(-3,5,0),float3(69.01,60.74,59.5));
             d=carve(d,-side,9.);
-            d=join(d,egg(q-float3(6,-20,0),float3(55,37.5,75)),13.);
+            d=join(d,egg(q-float3(6,-29.,0),float3(56.,37.4,82.)),13.);
             // Cheek fur sweeps back into a soft point on each side.
             float3 c=m;
             float t=saturate((m.z-52.)/44.);
-            c.y+=4.*t*t;
-            d=join(d,stroke(c,float4(-4,-13,50,28.),float4(-22,-16,94,5.2)),13.);
+            c.y+=3.*t*t;
+            d=join(d,stroke(c,float4(-1,-19,38,23.),float4(-17,-20.5,79.5,11.5)),16.);
             // A small neat snout. The chin tucks in under the smile.
             float3 v=q*float3(1,1,.80);
             float snout=stroke(v,float4(38,-13,0,24.),float4(80,-15,0,11.8));
@@ -148,7 +148,9 @@ extension Painter {
         if(rr<50.) {
             float above=smoothstep(-6.,12.,e.y);
             float fold=rr-APERTURE-4.8,brow=rr-APERTURE-13.-2.5*raise;
-            d-=above*(1.8*exp(-fold*fold*.085)+(dog?2.4:2.6)*exp(-brow*brow*.019));
+            // The brow ends above the eye. Meeting in the middle, two of them scowl.
+            float apart=smoothstep(-15.,3.,e.x);
+            d-=above*(1.6*exp(-fold*fold*.085)+(dog?2.7:2.6)*apart*exp(-brow*brow*.019));
         }
         f.mouth=mouthAt(q,open);
         float deep=dog?2.6:6.;
@@ -179,20 +181,23 @@ extension Painter {
         v-=e.bend.xyz*s*s;
         return float3(l,dot(v,cross(e.axis.xyz,e.face.xyz)),dot(v,e.face.xyz));
     }
+    // An ear is fullest a third of the way up and tapers without a corner.
+    float leaf(float x) {float w=saturate(1.-.82*(x-.42)*(x-.42));return 9.*w*w;}
     float earAt(float3 q,constant Ear &e) {
         float3 c=earSpace(q,e);
         float L=e.root.w;
         if(dog) {
             // A plump pendulous pillow, narrow where it hangs from.
             c.z+=.0035*c.y*c.y;
-            return stroke(c*float3(1,1,1.52),float4(0,0,0,30.),float4(L,0,0,46.5))*.70;
+            float x=c.x/L-.52,w=saturate(1.-.9*x*x);
+            return (stroke(c*float3(1,1,1.278),float4(0,0,0,20.55),float4(L,0,0,44.8))-7.*w*w)*.70;
         }
         // A thick rounded leaf with a wide hollow and a rolled rim.
         c.z+=.0042*c.y*c.y;
-        float x=c.x/L,swell=9.*smoothstep(-.35,.45,x)*(1.-smoothstep(.45,1.35,x));
-        float outer=(stroke(c*float3(1,1,1.7),float4(0,0,0,49),float4(L,0,0,21.5))-swell)*.60;
+        float swell=leaf(c.x/L);
+        float outer=(stroke(c*float3(1,1,1.7),float4(0,0,0,41.56),float4(L,0,0,15.5))-swell)*.60;
         if(outer>14.)return outer;
-        float cup=stroke(float3(c.xy,(c.z-19.)*1.25),float4(-6,0,0,31),float4(L-8.,0,0,9.))-swell;
+        float cup=stroke(float3(c.xy,(c.z-37.-7.*saturate(1.-c.x/L))*1.25),float4(13,0,0,21.5),float4(L-8.,0,0,4.5))-swell;
         return carve(outer,cup*.74,4.);
     }
 
@@ -240,7 +245,7 @@ extension Painter {
                 f.paw=min(f.paw,foot);
             }
         }
-        f.trunk=join(d,f.leg,dog?2.1:2.2);
+        f.trunk=join(d,f.leg,3.1);
 
         // Two fat capsules hold the whole tail. Step inside only when close.
         float4 root=b[16].a,bend=b[19].a,tip=b[22].b;
@@ -250,7 +255,7 @@ extension Painter {
         if(f.tail<4.) {
             f.tail=40;
             for(int i=16;i<(dog?22:23);i++) {
-                f.tail=join(f.tail,rod(p,b[i]),dog?1.2:(i>20?1.3:1.8));
+                f.tail=join(f.tail,rod(p,b[i]),dog?1.4:(i>20?1.6:2.6));
             }
             if(dog) {
                 float3 end=b[22].b.xyz,axis=normalize(end-b[20].b.xyz),q=p-end;
@@ -278,7 +283,7 @@ extension Painter {
         if(f.nose<1.) {
             float3 v=float3(dot(button,k.forward.xyz),dot(button,k.up.xyz),dot(button,k.side.xyz))/UNIT;
             if(!dog)v.z*=1.+.030*max(0.,-v.y+3.);
-            f.nose=egg(v,dog?float3(10.4,10.4,12.):float3(8.2,8.8,12.8))*UNIT*.88;
+            f.nose=egg(v,dog?float3(10.8,10.8,11.8):float3(8.2,8.8,12.8))*UNIT*.88;
         }
         if(away<1.) {
             sculptHead(q,k,f);
@@ -311,7 +316,7 @@ extension Painter {
         return min(d,min(earAt(q,k.ear[0]),earAt(q,k.ear[1]))*UNIT);
     }
     float shape(Field f) {
-        float d=join(f.trunk,f.tail,dog?3.6:1.5);
+        float d=join(f.trunk,f.tail,dog?4.4:1.8);
         d=join(d,f.head,.7);
         d=join(d,f.ear,dog?.12:.8);
         return min(min(d,f.tool),min(f.eye,f.nose));

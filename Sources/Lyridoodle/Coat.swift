@@ -13,10 +13,10 @@ extension Painter {
     Dye blend(Dye a,Dye b,float t) {
         return Dye{mix(a.dark,b.dark,t),mix(a.mid,b.mid,t),mix(a.lit,b.lit,t)};
     }
-    constant Dye brown={rgb(0x6C2410),rgb(0xA0401C),rgb(0xCF6338)};
+    constant Dye brown={rgb(0x5E1808),rgb(0x9A3617),rgb(0xD25F37)};
     constant Dye yellow={rgb(0xD76606),rgb(0xF89409),rgb(0xFFB631)};
-    constant Dye cream={rgb(0xD19566),rgb(0xF8D5B1),rgb(0xFFF0DB)};
-    constant Dye orange={rgb(0xC74608),rgb(0xF7791C),rgb(0xFF9C3A)};
+    constant Dye cream={rgb(0xDD9F70),rgb(0xF8CFA8),rgb(0xFFEBD3)};
+    constant Dye orange={rgb(0xBE3F04),rgb(0xF27012),rgb(0xFF9734)};
     constant Dye pink={rgb(0xB9404E),rgb(0xF07478),rgb(0xFCA0A0)};
     constant float3 lash=rgb(0x2B130E);
 
@@ -26,8 +26,8 @@ extension Painter {
         // Warp broad loops in the nap, then light the fine ridges that
         // follow them. Changing direction gradually keeps neighbouring
         // fibres together instead of scattering speckles across the fur.
-        float3 q=x*.91;
-        q+=1.16*sin(q.yzx*.67+float3(0,2,4))+.63*sin(q.zxy*1.03+float3(1,5,3));
+        float3 q=x*.76;
+        q+=1.25*sin(q.yzx*.93+float3(0,2,4))+.62*sin(q.zxy*1.61+float3(1,5,3));
         float3 a=float3(1.1,.32,-.65),b=float3(-.55,1.17,.35),c=float3(.38,.64,1.1);
         float3 t=float3(dot(q,a),dot(q,b),dot(q,c));
         float3 s=sin(t),cs=cos(t);
@@ -35,8 +35,10 @@ extension Painter {
         float3 slope=(cs.x*a+.79*cs.y*b+.64*cs.z*c)*cos(wave);
         slope-=n*dot(n,slope);
         float strand=.62*sin(wave)+.38*sin(2.25*wave+1.45*t.y+t.z);
-        float loft=.5+.35*strand+.058*s.x+.049*cs.z;
-        return float4(slope*.58,saturate(loft));
+        // Each curl is short. It rises out of the nap and sinks back in.
+        float curl=.22+.78*smoothstep(-.55,.75,sin(1.55*t.x-2.1*t.z+1.2*s.y)+.35*cs.x);
+        float loft=.5+.40*strand*curl+.05*s.x+.04*cs.z;
+        return float4(slope*.66*curl,saturate(loft));
     }
 
     // MARK: Markings
@@ -52,7 +54,7 @@ extension Painter {
         } else {
             float edge=-2.-.0029*q.z*q.z-5.1*smoothstep(9.,30.,a)*(1.-smoothstep(38.,64.,a));
             // It fades up the bridge of her nose.
-            d=blend(orange,cream,soft(q.y-edge+ruffle,aa+9.*(1.-smoothstep(4.,24.,a))));
+            d=blend(orange,cream,soft(q.y-edge+ruffle,aa+9.*(1.-smoothstep(4.,24.,a)))*smoothstep(-5.,5.,q.x+26.+.6*min(0.,q.y+22.)*smoothstep(34.,62.,a)));
         }
         return d;
     }
@@ -79,7 +81,7 @@ extension Painter {
             return blend(brown,yellow,soft(edge-c.x+ruffle,aa));
         }
         float s=saturate(c.x/L);
-        float cup=stroke(float3(c.xy,0),float4(-10,0,0,30),float4(L-11.,0,0,7.5))-38.*s*(1.-s);
+        float cup=stroke(float3(c.xy,0),float4(16,0,0,20.5),float4(L-10.,0,0,3.5))-leaf(c.x/L);
         return blend(brown,cream,soft(cup+ruffle,aa+.6)*smoothstep(-2.,2.,c.z+.0042*c.y*c.y+mix(24.,9.,s)));
     }
     Dye bodyDye(float3 p,Field f,constant Bone *b,float aa,float ruffle) {
@@ -90,14 +92,19 @@ extension Painter {
         if(dog) {
             // A scalloped saddle from the tail to a collar round the neck.
             float t=f.span,u=1.-t;
-            float edge=-1.+26.*u*u-11.*scallop(t*3.92-.61)+.0012*z*z;
+            float edge=-1.+26.*u*u-13.*scallop(t*3.05-.55)+.0012*z*z;
             float back=max(edge-f.rise,-12.-t*175.+.010*(f.rise-36.)*(f.rise-36.));
             d=blend(d,brown,soft(back+ruffle,aa));
         } else {
             float belly=max(f.rise+31.-.004*z*z,front+26.);
             d=blend(d,cream,soft(max(belly,limb*20.-6.)+ruffle,aa));
         }
-        float bib=max((dog?22.:18.)-front,abs(z)-(dog?40.+.22*f.rise:39.+.36*f.rise));
+        // The bib is one soft drop from the throat to the belly.
+        float2 drop=dog?float2(z,f.rise+14.)/float2(48.,66.):float2(z,min(0.,f.rise-10.))/float2(42.,62.);
+        // It keeps to the throat side of the neck, also when she lies down.
+        float2 neck=normalize(b[14].b.xy-b[14].a.xy),way=p.xy-b[14].a.xy;
+        if(!dog)front=min(front,(way.x*neck.y-way.y*neck.x)/UNIT+26.);
+        float bib=max((dog?20.:16.)-front,(length(drop)-1.)*(dog?48.:42.));
         d=blend(d,cream,soft(bib+ruffle,aa)*(1.-limb));
         // Socks end in one level line above the toes.
         float sock=max(f.pad.y-(dog?1.82:1.78),length(f.pad-float3(.8,0,0))-4.7)/UNIT+.5*ruffle;
@@ -121,7 +128,7 @@ extension Painter {
         wet=0;
         float l=fromTip(p,b);
         // Bristles break the edge of the paint into little points.
-        Dye paint={pigment*pigment*float3(.62,.66,.80),pigment,mix(pigment,float3(1),.30)};
+        Dye paint={pigment*pigment*float3(.62,.66,.80),pigment,mix(pigment,float3(1),.13)};
         Dye d=blend(orange,cream,soft(l-140.+ruffle,aa+7.));
         wet=soft(l-78.+ruffle,aa+4.);
         return blend(d,paint,wet);
@@ -142,17 +149,17 @@ extension Painter {
         float rim=eyeRound(e)-APERTURE;
         float top=smoothstep(-9.,13.,e.y);
         float border=smoothstep(-7.,1.2,rim);
-        float3 color=mix(rgb(0xFFEED8),rgb(0x975E4D),.45*border+.26*top);
+        float3 color=mix(rgb(0xFFEED8),rgb(0x975E4D),.34*border+.20*top);
         // Amber fibres fall into shade under the top lid.
         float glow=smoothstep(-10.,13.,-u.y-.13*abs(u.x));
-        float3 iris=mix(rgb(0x421A0C),rgb(0xDB731A),glow);
+        float3 iris=mix(rgb(0x38160A),rgb(0xCE6E20),glow);
         float fibers=sin(atan2(u.y,u.x)*32.+.35*r);
         iris*=1.+.044*fibers*soft(aa-1.4,1.);
         iris=mix(iris,rgb(0x30120B),smoothstep(radius-3.4,radius,r));
-        iris=mix(iris,rgb(0x130D0C),soft(r-9.35,aa+.8));
+        iris=mix(iris,rgb(0x130D0C),soft(r-9.55,aa+.8));
         float irisMask=soft(r-radius,aa+.2);
         color=mix(color,iris,irisMask);
-        color*=1.-.44*border*top;
+        color*=1.-.30*border*top;
         // A soft window reflection shares the curvature of the cornea.
         float2 h=u-float2(1.2,6.7);
         float oval=length(h*float2(1.,1.12));
@@ -245,7 +252,7 @@ extension Painter {
             if(!dog && onTail>.5)gloss=soft(fromTip(p,b)-77.,4.);
             ruffle=(height-.5)*2.*detail;
             float amount=detail*(1.-.77*smoothSkin)*(1.-.75*gloss);
-            fuzzy=normalize(normal+fuzzy*.32*amount);
+            fuzzy=normalize(normal+fuzzy*.27*amount);
             height=mix(.5,height,amount);
         }
 
@@ -286,8 +293,8 @@ extension Painter {
         float sky=.5+.5*n.y;
         float tone=(.53*key*mix(.45,1.,cast)+.29*sky+.17*saturate(n.z))*occlusion;
         tone+=.078*saturate(-n.y)*wide;
-        float3 color=mix(d.dark,d.mid,smoothstep(.01,.59,tone));
-        color=mix(color,d.lit,smoothstep(.55,1.04,tone));
+        float3 color=mix(d.dark,d.mid,smoothstep(.04,.64,tone));
+        color=mix(color,d.lit,smoothstep(.60,1.03,tone));
         color*=.78+.22*smoothstep(.03,.4,tone);
         // Light catches the ends of the pile at every edge.
         float edge=pow(1.-saturate(flat.z),3.);
@@ -295,7 +302,7 @@ extension Painter {
         float napLight=(.26+.74*sky)*occlusion;
         float sheen=pow(1.-saturate(flat.z),1.65)*.23;
         color+=downy*(sheen+.044*key*key)*napLight*(d.lit*.74+.16);
-        color+=downy*detail*(height-.50)*(.119+.081*cast)*(.48+.52*sky)*(.52+.48*color);
+        color+=downy*detail*(height-.46+.55*max(0.,height-.60))*(.150+.095*cast)*(.48+.52*sky)*(.52+.48*color);
         // A little of the warm floor bounces up under the muzzle.
         color+=downy*saturate(-flat.y)*(.048*wide)*float3(1.,.64,.38);
         // Cast a narrow, warm shadow from the upper lid onto the coat.
@@ -303,7 +310,7 @@ extension Painter {
             float3 e=eyeSpace(q);
             float ring=eyeRound(e)-APERTURE;
             float fold=exp(-.068*ring*ring)*smoothstep(-10.,12.,e.y);
-            color*=1.-float3(.22,.30,.35)*fold*onHead*(1.-onEar);
+            color*=1.-float3(.13,.19,.23)*fold*onHead*(1.-onEar);
         }
 
         if(dog && onTool>0.) {
@@ -329,7 +336,7 @@ extension Painter {
             float open=k.mood.x;
             if(q.x>(dog?62.:36.)) {
                 float hollow=soft(f.mouth/UNIT-.45,au*.86+.61)*smoothstep(.03,.12,open)*skin;
-                float top=lipLine(q.z,open),h=max(.01,(dog?24.5:17.)*open);
+                float top=lipLine(q.z,open),h=max(.01,(dog?21.5:17.)*open);
                 float2 t=float2(q.z,q.y-lipLine(0.,open)+h*.948);
                 float tongue=soft((length(t/float2(dog?16.:9.,h*.594))-1.)*9.,au);
                 float3 inside=mix(rgb(0x350906),rgb(0x781910),smoothstep(0.,19.,top-q.y));
@@ -343,14 +350,17 @@ extension Painter {
                 float a=abs(q.z),line;
                 if(dog) {
                     line=length(float2(max(0.,a-20.),q.y-lipLine(min(a,20.),0.)));
-                    line=mix(line,99.,smoothstep(.02,.10,open));
+                    // An open smile tucks into a little crease in each cheek.
+                    float2 c=float2(a-20.6,q.y-lipLine(20.6,open)),v=float2(5.4,4.4);
+                    float crease=length(c-v*saturate(dot(c,v)/dot(v,v)));
+                    line=mix(line,crease,smoothstep(.02,.10,open));
                     line=min(line,length(float2(q.z,q.y-clamp(q.y,-36.,-19.)))+.9);
                 } else {
                     line=length(float2(max(0.,a-23.),q.y-lipLine(min(a,23.),0.)));
                     line=min(line,length(float2(q.z,q.y-clamp(q.y,-28.5,-15.)))+.25);
                 }
                 float ink=soft(line-w,max(au*.9,.7))*min(1.,2.1/au);
-                color=mix(color,rgb(0x763122),ink*.56*skin*(1.-hollow));
+                color=mix(color,rgb(0x763122),ink*(dog?.56:.68)*skin*(1.-hollow));
             }
         }
         if(onEye>0.) {
