@@ -286,7 +286,8 @@ extension Painter {
             if(!dog)v.z*=1.+.030*max(0.,-v.y+3.);
             f.nose=egg(v,dog?float3(10.8,10.8,11.8):float3(8.2,8.8,12.8))*UNIT*.88;
         }
-        if(away<1.) {
+        // Wider than a pixel on any screen, or the bound shows up as a ring.
+        if(away<3.) {
             sculptHead(q,k,f);
             f.head*=UNIT/(1.+.3*k.gaze.w);f.eye*=UNIT;f.mouth*=UNIT;
         }
@@ -296,7 +297,7 @@ extension Painter {
             constant Ear &ear=k.ear[i];
             float3 mid=ear.root.xyz+(ear.axis.xyz*ear.root.w+ear.bend.xyz)*(dog?.58:.32);
             e[i]=length(q-mid)-(dog?80.:78.);
-            if(e[i]<8.)e[i]=earAt(q,ear);
+            if(e[i]<22.)e[i]=earAt(q,ear);
         }
         f.ear=min(e[0],e[1])*UNIT;
         f.side=e[1]<e[0];
