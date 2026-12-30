@@ -57,6 +57,10 @@ import Metal
   }
   static func main() throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.contains("--compare") {
+      try compare()
+      return
+    }
     if CommandLine.arguments.contains("--page") {
       try Page.render()
       return
@@ -134,5 +138,57 @@ import Metal
       }
       guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
     }
+  }
+
+  /// Freeze the same camera, head angles and clock on every run. Only the
+  /// local report contains the two reference sheets. Nothing goes to docs/.
+  private static func compare() throws {
+    let folder = URL(fileURLWithPath: "build/comparison")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    func dataURL(_ bytes: Data) -> String { "data:image/png;base64," + bytes.base64EncodedString() }
+    var pictures = [String: String]()
+    for (key, file) in [
+      ("slim", "Slim pencil dog and paintbrush fox-2.png"),
+      ("sheet", "Refined pencil dachshund and fox turnaround-1.png"),
+    ] {
+      pictures[key] = dataURL(try Data(contentsOf: URL(fileURLWithPath: "art/" + file)))
+    }
+    let scale = 12
+    let painter = try Painter(scale: scale)
+    painter.paint = F4(0.12, 0.60, 0.94, 1)
+    for (name, artist) in [("dog", Artist.pencil), ("fox", Artist.brush)] {
+      let dog = artist == .pencil
+      let idle = Pose(artist: artist, center: 0, clock: 1, travel: 0, writing: 0, stride: 0)
+      func standing(_ degrees: Double, glance: Double = 0) -> Pose {
+        var pose = idle
+        pose.sheet = true
+        pose.turn = degrees / 180
+        pose.glance = glance
+        return pose
+      }
+      // Estimated separately from the slim drawing. The heads face about
+      // 49 and 54 degrees towards the viewer, measured from profile.
+      let quarter = dog ? standing(35, glance: 0.44) : standing(31, glance: 0.60)
+      for (view, actor) in [
+        ("quarter", quarter), ("idle", idle), ("front", standing(90)),
+        ("side", standing(0)), ("back", standing(-90)),
+      ] {
+        let image = render([actor], scale: scale, columns: 1, painter: painter, transparent: true)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+          throw CocoaError(.fileWriteUnknown)
+        }
+        pictures[name + "-" + view] = dataURL(png)
+      }
+    }
+    let template = try String(contentsOfFile: "Tools/Comparison.html", encoding: .utf8)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let json = try encoder.encode(pictures)
+    let report = template.replacingOccurrences(
+      of: "/*IMAGES*/", with: String(decoding: json, as: UTF8.self))
+    let file = folder.appendingPathComponent("index.html")
+    try report.write(to: file, atomically: true, encoding: .utf8)
+    print("Open \(file.path)")
   }
 }

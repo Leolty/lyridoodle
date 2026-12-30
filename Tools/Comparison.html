@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lyridoodle · Shape study</title>
+<style>
+* { box-sizing:border-box }
+:root { --ink:#302835; --mute:#716873; --rule:#e8e1de; --paper:#fcfaf8; --ref:#e34c69; --app:#008e90; --both:#4a4054 }
+body { background:var(--paper); color:var(--ink); font:16px/1.45 -apple-system,system-ui,sans-serif; margin:0 }
+main { width:min(100% - 48px,1120px); margin:26px auto 72px }
+h1,h2,b,button,th,.value { font-family:ui-rounded,-apple-system,system-ui,sans-serif }
+h1,h2,p { margin:0 }
+h1 { font-size:32px; letter-spacing:-.035em; line-height:1.05 }
+h2 { font-size:22px; letter-spacing:-.025em }
+header,nav,.controls,.key,.toggle,.line { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+header,.controls,.line { justify-content:space-between }
+header { margin-bottom:20px }
+p,small { color:var(--mute) }
+small { font-size:14px }
+button { border:none; background:none; border-radius:9px; font-size:15px; font-weight:600; padding:8px 12px; cursor:pointer; color:var(--mute) }
+button[aria-pressed=true] { background:var(--ink); color:white }
+button:hover:not([aria-pressed=true]) { background:#f2ece8; color:var(--ink) }
+nav,.toggle { gap:2px }
+.toggle { background:#f3eeeb; padding:3px; border-radius:12px }
+.toggle button { font-size:14px; padding:6px 12px }
+.key { font-size:15px; gap:22px }
+.key span { display:flex; align-items:center; gap:7px }
+i { width:13px; height:13px; border-radius:4px; display:inline-block }
+.controls { border-top:1px solid var(--rule); padding:15px 0 }
+input { width:170px; accent-color:var(--ink); vertical-align:middle }
+label { font-size:14px }
+#board { background:#fff; border-radius:18px; border:1px solid var(--rule); overflow:hidden }
+.labels,.animal { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center }
+.labels { font-size:16px; padding:12px 0; border-bottom:1px solid var(--rule); background:#f7f3f1 }
+.animal { position:relative; align-items:center; padding-bottom:4px }
+.animal+.animal { border-top:1px solid var(--rule) }
+.animal canvas { display:block; width:100%; height:auto }
+.animal canvas+canvas { border-left:1px solid #f2edeb }
+.value { position:absolute; right:1.5%; bottom:3%; font-size:21px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
+#caption { font-size:15px; padding:11px 0 25px }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:15px; margin:12px 0 18px }
+td,th { text-align:right; border-bottom:1px solid var(--rule); padding:9px 12px }
+td:first-child,th:first-child { text-align:left }
+th { color:var(--mute); font-weight:600 }
+tr.active { background:#f5eeea }
+td button { padding:1px 0; color:var(--ink) }
+td span { display:block; font-size:13px; color:var(--mute) }
+td.pass { color:#047169 }
+#faces { margin:10px 0 16px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px }
+figure { margin:0; text-align:center; background:white; border:1px solid var(--rule); border-radius:14px; padding:14px 0 }
+figure canvas { display:block; width:100%; height:auto; margin:6px auto }
+figcaption { font-size:14px; color:var(--mute); font-variant-numeric:tabular-nums }
+details { background:#f4efec; padding:14px 20px; border-radius:12px; font-size:15px }
+summary { cursor:pointer; font-weight:650 }
+details p { margin-top:10px; max-width:82ch; color:#534b57 }
+a { color:inherit }
+.error { color:#a01e34 }
+@media(max-width:820px) {
+  main{width:94%;margin-top:18px}
+  h1{font-size:25px} header{gap:14px;margin-bottom:12px}
+  button,.toggle button{font-size:13px;padding:6px 8px}
+  .key { gap:12px; font-size:13px }
+  .labels,.animal{grid-template-columns:1fr 1fr}
+  .labels b:last-child{display:none}
+  .animal canvas:nth-child(3){grid-column:span 2; max-width:450px; margin:auto; border:none}
+  .value{font-size:19px;right:4%}
+  .controls{gap:12px}
+  .scroll{overflow:auto}
+  #faces{grid-template-columns:1fr 1fr}
+  td,th{padding:8px 6px;font-size:14px}
+  td span{font-size:12px}
+}
+</style>
+<main>
+  <header><h1>Lyridoodle · Shape study</h1><nav aria-label="Pose"></nav></header>
+  <div class="controls">
+    <div class="key">
+      <span><i style="background:var(--both)"></i>Shared</span>
+      <span><i style="background:var(--ref)"></i>Reference only</span>
+      <span><i style="background:var(--app)"></i>Model only</span>
+    </div>
+    <label hidden>Reference <input aria-label="Reveal more of the model" type="range" value="50"> Model</label>
+    <div class="toggle" role="group" aria-label="Comparison">
+      <button data-mode="map" aria-pressed="true">Shape map</button>
+      <button data-mode="blend" aria-pressed="false">Crossfade</button>
+      <button data-mode="split" aria-pressed="false">Split</button>
+    </div>
+  </div>
+  <section id="board">
+    <div class="labels"><b>Reference</b><b>Current model</b><b id="mode">Silhouette overlap</b></div>
+    <div id="rows" aria-live="polite">Measuring outlines…</div>
+  </section>
+  <p id="caption"></p>
+  <div class="line"><h2>Results by pose</h2><small id="bar"></small></div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Pose</th><th>Dog overlap</th><th>Dog gap</th><th>Fox overlap</th><th>Fox gap</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="line" id="landmarks"><h2>Face proportions</h2><small>Front view · 40 pt standing height</small></div>
+  <section id="faces"></section>
+  <details>
+    <summary>How the comparison works</summary>
+    <p><b>Pose.</b> The slim image is the primary target. We estimate the body angles at 35° for the dog and 31° for the fox from profile. The heads turn a little farther. Dock idle shows the unmodified resting pose one second in, using that same reference. The other three views use the front, full profile and rear rows of the stockier turnaround. The drawing’s perspective and joint angles are unknown.</p>
+    <p><b>Alignment.</b> The midpoint between the left and right extremes sits over the same floor point in each image. We scale uniformly from the lowest paw to the top of the head or ears, counting the raised tail in the score. In front and back views we use full height. The height is set to 40 pt for comparison. No horizontal stretching, image rotation or warping is applied.</p>
+    <p><b>Mask.</b> The reference background and floor shadows are estimated from color. The Metal renderer supplies the model’s alpha. Fine fur, pale edges and shadows under the paws introduce a small uncertainty. Crossfade and Split show the masked images under the same alignment.</p>
+    <p><b>Overlap.</b> We divide the area inside both outlines by the area inside either one (intersection over union). Empty background contributes nothing. The edge gap is the 95th percentile of distances from each boundary pixel to the closest boundary on the other shape, pooling both directions. A gap of 2 pt corresponds to 5% of the normalized height.</p>
+    <p><b>Face proportions.</b> The dots estimate the centers of the dark areas of each eye and the colored nose in the front view. The second measure is the vertical distance from the average eye level to the nose. Lighting, eyelids and gaze can shift these estimates. Use them to locate differences inside the shared outline.</p>
+    <p><b>Reading the numbers.</b> The proposed targets apply to the three-quarter view for each animal. Dock idle illustrates pose sensitivity. The turnaround checks proportions from other angles. Scores stay separate. Check eyes, smile, fur and motion by eye even if both shapes pass.</p>
+    <p><a id="export" download="lyridoodle-shapes.json">Save measurements as JSON</a></p>
+  </details>
+</main>
+<script>
+const images = /*IMAGES*/;
+const $ = selector => document.querySelector(selector);
+const views = {
+  quarter: ['Three-quarter', 'Slim drawing', 'Standing pose with estimated body and head angles. The raised brush tip counts toward the difference.'],
+  idle: ['Dock idle', 'Slim drawing', 'Same reference, same models, different stance. This is the Dock resting pose at one second.'],
+  front: ['Front', 'Turnaround', 'Straight on. Compare the width of the cheeks, the ears and the distance between the paws.'],
+  side: ['Profile', 'Turnaround', 'Full profile from the third row of the turnaround. Look at the back, the belly and the sweep of the tail.'],
+  back: ['Back', 'Turnaround', 'Rear view. Crossfade reveals the eraser and the brush inside each silhouette.']
+};
+const animals = ['dog','fox'];
+const results = {};
+const W=936, H=676, px=12, floor=588;
+function canvas(w=W,h=H) {
+  const el=document.createElement('canvas');
+  el.width=w; el.height=h;
+  return el;
+}
+function requireValid(test,message) {
+  if (!test) throw new Error(message);
+}
+function decode(key) {
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.onload=()=>resolve(image);
+    image.onerror=()=>reject(new Error("Cannot decode "+key));
+    image.src=images[key];
+  });
+}
+// Ordered rows on the two original sheets. The last coordinate marks
+// the floor band where a red-brown shadow can look like a dark paw.
+function reference(view,animal) {
+  const dog=animal==='dog', slim=view==='quarter' || view==='idle';
+  if (slim) return ['slim',dog ? 0 : 910,0,dog ? 910 : 864,887,710];
+  const [top,end,paw] = {front:[0,385,330],side:[750,1100,1040],back:[1100,1536,1425]}[view];
+  return ['sheet',dog ? 0 : 512,top,512,end-top,paw-top];
+}
+// Keep the largest connected island. For a drawing, fill enclosed holes
+// left by light eye reflections or pale patches of fur.
+function island(mask,w,h,fill) {
+  const labels=new Int32Array(mask.length), queue=new Int32Array(mask.length);
+  let n=0, winner=0, size=0;
+  const adjacent=[-1,1,-w,w];
+  for(let seed=0;seed<mask.length;seed++) {
+    if (labels[seed]) continue;
+    const value=mask[seed];
+    labels[seed]=++n;
+    let count=1;
+    queue[0]=seed;
+    for(let i=0;i<count;i++) {
+      const p=queue[i];
+      for(const delta of adjacent) {
+        const q=p+delta;
+        if(q<0 || q>=mask.length || labels[q] || mask[q]!==value) continue;
+        labels[q]=n;
+        queue[count++]=q;
+      }
+    }
+    if (value && count>size) { size=count; winner=n; }
+  }
+  // All crops have a clear margin, so background has the corner label.
+  requireValid(size>1000 && !mask[0], 'No complete silhouette found.');
+  for(let p=0;p<mask.length;p++)
+    mask[p]=+(labels[p]===winner || (fill && !mask[p] && labels[p]!==labels[0]));
+}
+function align(image,rect,profile) {
+  const [x,y,w,h,paw]=rect;
+  const src=canvas(w,h), ctx=src.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,x,y,w,h,0,0,w,h);
+  const data=ctx.getImageData(0,0,w,h).data;
+  const mask=new Uint8Array(w*h);
+  const [red,green,blue]=image.height===887 ? [252,236,232] : [237,231,233];
+  for(let p=0;p<mask.length;p++) {
+    const r=data[4*p],g=data[4*p+1],b=data[4*p+2],a=data[4*p+3];
+    mask[p]=paw===undefined ? a>=244 :
+      p>=paw*w ? (g<96 && (r-g>38 || g<36)) :
+      (Math.max(Math.abs(r-red),Math.abs(g-green),Math.abs(b-blue))>12);
+  }
+  island(mask,w,h,paw!==undefined);
+  let left=w, right=0, bottom=0, top=h;
+  for(let p=0;p<mask.length;p++) if(mask[p]) {
+    const i=p%w,j=Math.floor(p/w);
+    left=Math.min(left,i); right=Math.max(right,i+1); bottom=Math.max(bottom,j+1);
+  }
+  const center=(left+right)/2;
+  for(let p=0;p<mask.length;p++) if(mask[p] && (!profile || p%w>=center)) {
+    top=Math.floor(p/w); break;
+  }
+  const scale=40*px/(bottom-top), dx=W/2-center*scale, dy=floor-bottom*scale;
+  requireValid(top>0 && bottom<h && left>0 && right<w && bottom>top,'Clipped input.');
+  const normalized=new Uint8Array(W*H);
+  for(let row=0;row<H;row++) {
+    const j=Math.floor((row+.5-dy)/scale);
+    if (j<0 || j>=h) continue;
+    for(let col=0;col<W;col++) {
+      const i=Math.floor((col+.5-dx)/scale);
+      if(i>=0 && i<w) normalized[row*W+col]=mask[j*w+i];
+    }
+  }
+  const picture=canvas(), out=picture.getContext('2d');
+  out.fillStyle='#fff'; out.fillRect(0,0,W,H);
+  out.drawImage(src,dx,dy,w*scale,h*scale);
+  // Only show the subject in the crossfade. Otherwise the two sheets'
+  // different backgrounds look like a change in the animal's coat.
+  const frame=out.getImageData(0,0,W,H);
+  for(let p=0;p<normalized.length;p++) if(!normalized[p]) {
+    frame.data[4*p]=frame.data[4*p+1]=frame.data[4*p+2]=255;
+  }
+  out.putImageData(frame,0,0);
+  return {picture, mask:normalized};
+}
+function boundary(mask) {
+  const points=[];
+  for(let p=0;p<mask.length;p++) if(mask[p]) {
+    const x=p%W,y=Math.floor(p/W);
+    requireValid(x>0 && x<W-1 && y>0 && y<H-1,'Outline extends beyond the comparison area.');
+    if(!mask[p-1] || !mask[p+1] || !mask[p-W] || !mask[p+W]) points.push(x,y);
+  }
+  return points;
+}
+function distances(a,b) {
+  const result=[];
+  for(let i=0;i<a.length;i+=2) {
+    let best=Infinity;
+    for(let j=0;j<b.length && best;j+=2) {
+      const x=a[i]-b[j],y=a[i+1]-b[j+1];
+      best=Math.min(best,x*x+y*y);
+    }
+    result.push(Math.sqrt(best)/px);
+  }
+  return result;
+}
+function measure(a,b) {
+  let shared=0,referenceOnly=0,modelOnly=0;
+  const map=canvas(), ctx=map.getContext('2d');
+  const raster=ctx.createImageData(W,H);
+  const colors=[[255,255,255,255],[227,76,105,255],[0,142,144,255],[74,64,84,255]];
+  for(let p=0;p<a.length;p++) {
+    const kind=a[p]+2*b[p];
+    if(kind===3) shared++;
+    if(kind===1) referenceOnly++;
+    if(kind===2) modelOnly++;
+    raster.data.set(colors[kind],4*p);
+  }
+  ctx.putImageData(raster,0,0);
+  const r=boundary(a), m=boundary(b);
+  const gaps=distances(r,m).concat(distances(m,r)).sort((x,y)=>x-y);
+  const gap=gaps[Math.ceil(gaps.length*.95)-1];
+  const overlap=shared/(shared+referenceOnly+modelOnly);
+  return {map,stats:{overlap,gap,shared,referenceOnly,modelOnly}};
+}
+function faceStudy(picture,animal,model) {
+  const dog=animal==='dog', crop=canvas(366,344), ctx=crop.getContext('2d');
+  ctx.drawImage(picture,W/2-crop.width/2,88,crop.width,crop.height,0,0,crop.width,crop.height);
+  const {data}=ctx.getImageData(0,0,crop.width,crop.height);
+  const eyeY=dog?150:211;
+  function center(dx,dy,w,h,match) {
+    let sx=0,sy=0,n=0;
+    for(let y=eyeY+dy-h;y<eyeY+dy+h;y++) for(let x=183+dx-w;x<183+dx+w;x++) {
+      const p=4*(y*crop.width+x);
+      if(match(data[p],data[p+1],data[p+2])) { sx+=x; sy+=y; n++; }
+    }
+    return n>80 ? [sx/n,sy/n] : null;
+  }
+  const dark=(r,g,b)=>r<82 && g<66 && b<72;
+  const left=center(-69,0,42,43,dark), right=center(69,0,42,43,dark);
+  const nose=center(0,42,36,35,(r,g,b)=>dog ? b>r+50 && b>g : r>g+55 && b>g-18);
+  const card=document.createElement('figure'), label=document.createElement('figcaption');
+  const heading=document.createElement('b');
+  heading.textContent=(dog?'Dog':'Fox')+' · '+(model?'Model':'Reference');
+  card.append(heading,crop,label);
+  $('#faces').append(card);
+  if(!left || !right || !nose) {label.textContent='Check landmarks by eye';return null}
+  const spacing=(right[0]-left[0])/px, drop=(nose[1]-(left[1]+right[1])/2)/px;
+  for(const [x,y] of [left,right,nose]) {
+    ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2);
+    ctx.fillStyle=model?'#008e90':'#e34c69'; ctx.fill();
+    ctx.strokeStyle='white'; ctx.lineWidth=2; ctx.stroke();
+  }
+  label.append('Eye spacing '+spacing.toFixed(1)+' pt',document.createElement('br'),
+    'Eye level to nose '+drop.toFixed(1)+' pt');
+  return {spacing,drop};
+}
+let active='quarter', mode='map';
+const pct=value=>(value*100).toFixed(1)+'%';
+function compare() {
+  const amount=Number($('input').value)/100;
+  $('.key').style.display=mode==='map' ? '' : 'none';
+  $('label').hidden=mode==='map';
+  $('#mode').textContent={map:'Silhouette overlap',blend:'Crossfade',split:'Split view'}[mode];
+  document.querySelectorAll('[data-mode]').forEach(button=>{
+    button.setAttribute('aria-pressed',button.dataset.mode===mode);
+  });
+  for(const animal of animals) {
+    const {target,model,map}=results[active][animal];
+    const ctx=$('#'+animal+' canvas:last-of-type').getContext('2d');
+    $('#'+animal+' .value').hidden=mode!=='map';
+    if(mode==='map') { ctx.drawImage(map,0,0); continue; }
+    ctx.drawImage(target,0,0);
+    ctx.save();
+    if(mode==='blend') {
+      ctx.globalAlpha=amount;
+      ctx.drawImage(model,0,0);
+    } else {
+      const x=Math.round((1-amount)*W);
+      if(x<W) ctx.drawImage(model,x,0,W-x,H,x,0,W-x,H);
+      if(x>0 && x<W) {ctx.fillStyle='#302835';ctx.fillRect(x-1,0,2,H)}
+    }
+    ctx.restore();
+  }
+}
+function show(view) {
+  active=view;
+  const [title,source,caption]=views[view];
+  $('#caption').textContent=source+' · '+caption;
+  const rows=$('#rows');
+  rows.replaceChildren();
+  for(const animal of animals) {
+    const {target,model,stats}=results[view][animal];
+    const row=document.createElement('div');
+    row.className='animal'; row.id=animal;
+    const value=document.createElement('span');
+    value.className='value'; value.textContent=pct(stats.overlap);
+    const output=canvas();
+    row.append(target,model,output,value);
+    row.querySelectorAll('canvas').forEach((el,i)=>{
+      el.setAttribute('role','img');
+      el.setAttribute('aria-label',title+' '+animal+' '+['reference','render','comparison'][i]);
+    });
+    rows.append(row);
+  }
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+  document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('active',tr.dataset.view===view));
+  compare();
+}
+async function run() {
+  const pictures={};
+  await Promise.all(Object.keys(images).map(async key=>{pictures[key]=await decode(key)}));
+  const {slim,sheet}=pictures;
+  requireValid(slim.width===1774 && slim.height===887 && sheet.width===1024 && sheet.height===1536,
+    'The reference dimensions changed. Check the crop coordinates.');
+  const targetBar={minOverlap:0.90,maxGapPt:2};
+  const measurements={heightPt:40,pixelsPerPt:px,threeQuarterTarget:targetBar,views:{}};
+  $('#bar').textContent='Suggested three-quarter target · ≥ '+(targetBar.minOverlap*100)+'% overlap · ≤ '+targetBar.maxGapPt+' pt edge gap';
+  for(const view of Object.keys(views)) {
+    const [title,source]=views[view];
+    results[view]={};
+    measurements.views[view]={source};
+    const tab=document.createElement('button');
+    tab.textContent=title; tab.dataset.view=view;
+    tab.onclick=()=>show(view);
+    $('nav').append(tab);
+    const row=$('tbody').insertRow();
+    row.dataset.view=view;
+    const first=row.insertCell();
+    const jump=tab.cloneNode(true);
+    jump.onclick=()=>{show(view);$('header').scrollIntoView()};
+    const detail=document.createElement('span');
+    detail.textContent=source;
+    first.append(jump,detail);
+    for(const animal of animals) {
+      const [key,...crop]=reference(view,animal);
+      const image=pictures[animal+'-'+view];
+      const profile=view!=='front' && view!=='back';
+      const target=align(key==='slim'?slim:sheet,crop,profile);
+      const model=align(image,[0,0,image.width,image.height],profile);
+      const {stats,map}=measure(target.mask,model.mask);
+      results[view][animal]={target:target.picture,model:model.picture,map,stats};
+      measurements.views[view][animal]=stats;
+      if(view==='front') {
+        stats.referenceFace=faceStudy(target.picture,animal,false);
+        stats.modelFace=faceStudy(model.picture,animal,true);
+      }
+      const score=row.insertCell(),gap=row.insertCell();
+      score.textContent=pct(stats.overlap);
+      gap.textContent=stats.gap.toFixed(2)+' pt';
+      const areaOK=stats.overlap>=targetBar.minOverlap, edgeOK=stats.gap<=targetBar.maxGapPt;
+      if(view==='quarter') {
+        stats.meetsTarget=areaOK && edgeOK;
+        if(areaOK) score.className='pass';
+        if(edgeOK) gap.className='pass';
+      }
+    }
+  }
+  $('#export').href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(measurements,null,2));
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;compare()});
+  $('input').oninput=compare;
+  function select() {
+    const [view,action]=location.hash.slice(1).split('/');
+    mode=['blend','split'].includes(action)?action:'map';
+    show(Object.hasOwn(views,view)?view:'quarter');
+  }
+  select();
+  window.addEventListener('hashchange',select);
+}
+run().catch(e=>{ $('#rows').className='error'; $('#rows').textContent=e.message; console.error(e) });
+</script>
+</html>

@@ -52,4 +52,6 @@ open -gn build/Lyridoodle.app --args --inspect "$PWD/build/check" --acting
 
 The portraits go to `build/portraits`. Inspection mode uses the original rehearsal and captures only its own windows on macOS 14.4 or later. The acting sequence pauses, stops and exits. Keep the sample words original in tests, screenshots and web assets.
 
+With the two original reference PNGs in `art/`, run `scripts/portraits.sh --compare` and open `build/comparison/index.html`. This local report embeds the artwork and ten offscreen Metal renders. It compares silhouettes at a common 40 pt height, includes a crossfade and a split view, and exports JSON for comparing revisions. Use the three-quarter pose for the slim drawing and the front, profile and rear views for the turnaround. Dock idle shows how much the pose alone changes the scores. The angles and reference masks are estimates.
+
 Regenerate the preview with `scripts/page.sh` and the WebP command-line tools. Open `docs/index.html` directly. The app icon keeps the earlier illustrated dog. The `--icon` option on the portrait tool draws a new icon set from the current rig, so it will look different.
