@@ -1,0 +1,31 @@
+name: Something is wrong
+description: The words are off, one of them stumbles, or something looks broken.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect? A screen recording helps a lot when something moves oddly.
+    validations:
+      required: true
+  - type: input
+    id: song
+    attributes:
+      label: Which song, and where in it?
+      description: Title, artist and roughly the time. Please leave out the lyrics.
+      placeholder: Kyoto by Phoebe Bridgers, around 1:20
+  - type: input
+    id: source
+    attributes:
+      label: Where did the lyrics come from?
+      description: Click the pencil in the menu bar. The line under the artist says it.
+      placeholder: Word timing · AMLL
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Lyridoodle shows its own at the bottom of the settings.
+      placeholder: Lyridoodle 1.0.0, macOS 26.1, M1 Pro
+    validations:
+      required: true

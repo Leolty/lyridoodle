@@ -1,0 +1,10 @@
+name: An idea
+description: Another music app, another place for lyrics, or something you miss.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you have in mind?
+    validations:
+      required: true

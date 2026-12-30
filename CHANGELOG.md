@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.0.0
+
+The first version.
+
+- A pencil dachshund and a paintbrush fox draw the lyrics of what Apple Music plays, right above the Dock and word by word.
+- They take turns, one row each, and erase the last row on the way back. When there’s no time to walk, they hop.
+- A new song begins with its title and its artist.
+- Slow songs, fast songs, held notes, long breaks, pauses and skipping: the whole song is planned before it starts.
+- The paint comes from the album cover, and the lettering from the genre. Or choose from twelve of each.
+- Lyrics come from LRCLIB and AMLL, with the timing of every word where there is one. You can also use an LRC or TTML file of your own.
+- Clicks go through, words fade around the pointer, and the animals climb over magnified icons.
