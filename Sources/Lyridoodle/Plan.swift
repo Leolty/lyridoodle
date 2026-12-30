@@ -74,9 +74,9 @@ struct Plan {
       // Stay on the last word for a moment if the song does.
       let leave = last.end + max(0, gap >= Score.interval ? 1.7 : min(gap, 0.9))
       let mark = Self.mark(who, score)
-      // When nothing is left to sing, sit down next to the other one.
+      // After the very last row, sit down next to the other one.
       let seat =
-        next.isFinite || count == 1
+        p < count - 1 || count == 1
         ? Self.seat(who, score) : Self.seat(who.partner, score) + (who == .pencil ? 62 : 64)
       turns.append(
         Turn(

@@ -153,3 +153,17 @@ private func opening(_ title: String, first: Double?, known: Double = 0.4, width
   #expect(!clock.sample(3.004, at: 103, reset: false) && clock.position(at: 103) == 3)
   #expect(clock.sample(12, at: 104, reset: false) && clock.position(at: 104) == 12)
 }
+
+/// The last row belongs to one of them. The other one is out of the way.
+@Test func roomForTheLastRow() throws {
+  for shape in [Shape.normal, .breaks, .slow] {
+    let sheet = Sheet(rows: Array(shape.sheet.rows.prefix(4)), source: "Test")
+    let plan = Plan(Score(width: 760, sheet: sheet), width: 760)
+    let last = try #require(plan.score.lines.last)
+    let singer = plan.score.artist(last.pass)
+    let rest = plan.turns[last.pass - 1].trip
+    #expect(rest.spot == Plan.seat(singer.partner, plan.score))
+    let end = last.end + 12
+    #expect(abs(plan.pose(.pencil, end).center - plan.pose(.brush, end).center) > 40)
+  }
+}

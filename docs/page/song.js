@@ -324,7 +324,7 @@ export function makePlan(score, width, { opening = null, arrival = null } = {}) 
     const starts = q => q < count ? rows[score.passes[q][0]].start : Infinity;
     const handover = starts(p + 1), next = starts(p + 2), gap = handover - last.end;
     const leave = last.end + max(0, gap >= INTERVAL ? 1.7 : min(gap, 0.9));
-    const spot = next < Infinity || count === 1
+    const spot = p < count - 1 || count === 1
       ? seatOf(who) : seatOf(partner(who)) + (who === DOG ? 62 : 64);
     return {
       start: rows[from].start, end: last.end, handover, next, last: to - 1,
