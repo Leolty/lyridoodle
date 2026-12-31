@@ -4,7 +4,7 @@
   </a>
 </p>
 
-<p align="center">Play a song in Apple Music or Spotify. A dachshund and a fox come out on your Dock<br>and draw every word as it’s sung.</p>
+<p align="center">Play a song in Apple Music. A dachshund and a fox<br>draw the lyrics on your Dock, word by word.</p>
 
 <p align="center"><a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="230" alt="Download for Mac"></a></p>
 
@@ -76,7 +76,7 @@ The dachshund in the menu bar says what’s playing and where the lyrics came fr
 
 1. Open [Lyridoodle.dmg](https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg) and drag Lyridoodle into your Applications folder.
 2. Open it. The first time, macOS says that it can’t check the app. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only need to do this once.
-3. Choose **Apple Music** or **Spotify** in Settings and turn on Follow. Allow access to your chosen Mac app when macOS asks, then play a song.
+3. Turn on **Follow Apple Music**. Allow access to Music when macOS asks, then play a song.
 
 macOS asks because Lyridoodle isn’t notarized by Apple, which requires a paid developer membership. [Apple explains the steps here](https://support.apple.com/102445). If you would rather not override the check, you can [build the app yourself](#building).
 
@@ -104,13 +104,20 @@ These are the app’s own numbers. Showing any animation also gives macOS’s wi
 
 Downloaded lyrics are reused for up to a week. Older files are cleared on launch and when saving new matches. The album cover is only looked at here.
 
-Spotify uses a color chosen for each track. Lyridoodle never downloads Spotify covers. Apple Music can also use timed lyrics saved in your own tracks if you enable **Check my Music library**.
-
 ## Where the timing comes from
 
 Some songs come with the time of every word. For those, the animals follow the timestamps in the lyrics. Others only say when a line begins. Then Lyridoodle works out the words from their length and their punctuation. The menu tells you which one you’re looking at.
 
-Lyridoodle checks the title, artist and featured credits from LRCLIB and AMLL and compares timing with the recording length. Album names and Spotify IDs help distinguish editions locally. If the timing is off, try **Choose Lyrics…** in the menu bar. Preview an alternative, save it for that recording, or switch back with **Use Automatic Lyrics**. If nothing fits, he signs the title and they leave the Dock empty, rather than draw you the wrong words.
+Lyridoodle checks the title, artist and featured credits from LRCLIB and AMLL and compares timing with the recording length. If nothing fits, he signs the title and they leave the Dock empty, rather than draw you the wrong words.
+
+## 2.0 preview
+
+The [current download](https://github.com/Leolty/lyridoodle/releases/latest) is 1.2.1 for Apple Music. [Build from source](#building) to try these changes.
+
+- **Lettering** automatically picks from six quieter faces by genre. All twelve are still available by hand.
+- **Choose Lyrics…** lets you preview and remember a different timed version for a song. Pick **Use Automatic Lyrics** to switch back.
+- **Spotify for Mac** is experimental. Pick your player in Settings. Album names and Spotify IDs help match recordings locally. Spotify gets a color per song without downloading artwork.
+- **Check my Music library** can use timed lyrics embedded in Apple Music tracks when online matching fails.
 
 ## Building
 
