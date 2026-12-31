@@ -196,3 +196,23 @@ private actor Library {
   #expect(!store.imported(track))
   #expect(Archive.parse(Data("[99:00]Too late".utf8), duration: 18, source: "Test") == nil)
 }
+
+/// Two versions, the same title and length, other words.
+@Test func aGuestMakesAnotherVersion() throws {
+  let alone = Recording(title: "Tin boat", artist: "Apricot", duration: 203.5)
+  let both = Recording(title: "Tin boat featuring plum tart", artist: "Apricot & Plum Tart", duration: 203.9)
+  #expect(Recording.guests(both.title, both.artist) == ["plumtart"])
+  #expect(Recording.guests("Tin boat (feat. Plum Tart)", "Apricot") == ["plumtart"])
+  #expect(Recording.guests(alone.title, alone.artist).isEmpty)
+  #expect(both.headline == "Tin boat")
+  #expect(alone.headline == "Tin boat")
+  #expect(Recording(title: "Tin boat (feat. Plum Tart)", artist: "Apricot & Plum Tart", duration: 1).headline == "Tin boat")
+  #expect(Recording(title: "Tin boat (feat. Plum Tart)", artist: "Apricot", duration: 1).headline == "Tin boat (feat. Plum Tart)")
+  let json = Data(
+    #"""
+    [{"trackName":"Tin boat featuring plum tart","artistName":"Apricot","duration":203.5,"syncedLyrics":"[00:01.00]With you\n[00:09.00]Again"},
+     {"trackName":"Tin boat","artistName":"Apricot","duration":204,"syncedLyrics":"[00:01.00]On my own\n[00:09.00]Again"}]
+    """#.utf8)
+  #expect(try Lookup.best(json, for: alone)?.rows.first?.text == "On my own")
+  #expect(try Lookup.best(json, for: both)?.rows.first?.text == "With you")
+}

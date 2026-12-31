@@ -71,6 +71,34 @@ struct Recording: Sendable, Equatable {
     if ours.count > 1 && theirs.count > 1 { return Set(ours) == Set(theirs) }
     return first == theirs.first
   }
+  /// Everybody but the main artist, from the title and from the credit.
+  static func guests(_ name: String, _ performer: String) -> Set<String> {
+    var found = Set(credits(performer).dropFirst().map(normalized))
+    for text in [name, performer] {
+      guard
+        let mention = text.range(
+          of: #"(?i)\b(?:feat\.?|featuring|ft\.?)\s+[^)\]]+?(?=\s+[-–]\s+|[)\]]|$)"#, options: .regularExpression)
+      else { continue }
+      let names = text[mention].replacingOccurrences(
+        of: #"(?i)^(?:feat\.?|featuring|ft\.?)\s+"#, with: "", options: .regularExpression)
+      found.formUnion(credits(names.replacingOccurrences(of: " and ", with: ", ")).map(normalized))
+    }
+    let main = credits(performer).first.map(normalized)
+    return found.filter { !$0.isEmpty && $0 != main }
+  }
+  /// A version with a guest can have the title and the length of the one
+  /// without, and other words. Zero if the same people are on both.
+  func strangers(_ name: String, _ performer: String) -> Int {
+    Self.guests(title, artist).symmetricDifference(Self.guests(name, performer)).count
+  }
+  /// The title for the opening. A guest who is in the credit already isn't
+  /// named again.
+  var headline: String {
+    let short = title.replacingOccurrences(
+      of: #"(?i)\s*[(\[]?\b(?:feat\.?|featuring|ft\.?)\s+[^)\]]+[)\]]?"#, with: "", options: .regularExpression)
+    let named = Self.guests("", artist)
+    return !short.isEmpty && Self.guests(title, "").isSubset(of: named) ? short : title
+  }
   var paletteIndex: Int {
     (title + artist).utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 } % Style.colors.count
   }

@@ -62,9 +62,16 @@ actor Lookup {
         record.syncedLyrics != nil
       else { return false }
       return song.matches(record.trackName, record.artistName)
-    }.sorted { abs(($0.duration ?? 0) - song.duration) < abs(($1.duration ?? 0) - song.duration) }
+    }.map { (record: $0, strangers: song.strangers($0.trackName, $0.artistName)) }
+    .sorted {
+      ($0.strangers, abs(($0.record.duration ?? 0) - song.duration))
+        < ($1.strangers, abs(($1.record.duration ?? 0) - song.duration))
+    }
     var fallback: Sheet?
-    for item in candidates {
+    var strangers = 0
+    for (item, others) in candidates {
+      // Never take the words of another version while there are some for this one.
+      if fallback != nil, others > strangers { break }
       let rows = Timings.lrc(item.syncedLyrics ?? "", duration: song.duration)
       guard !rows.isEmpty else { continue }
       let sheet = Sheet(rows: rows, source: "LRCLIB")
@@ -72,6 +79,7 @@ actor Lookup {
         if sheet.improves(current) { fallback = sheet }
       } else {
         fallback = sheet
+        strangers = others
       }
     }
     return fallback
@@ -82,7 +90,7 @@ actor Lookup {
   struct Catalogue {
     private struct Entry {
       let file: String
-      let artists: [String]
+      let names, artists: [String]
     }
     private var titles = [String: [Entry]]()
 
@@ -97,7 +105,7 @@ actor Lookup {
           func values(_ key: String) -> [String] {
             fields.first { $0.first as? String == key }?.last as? [String] ?? []
           }
-          let entry = Entry(file: file, artists: values("artists"))
+          let entry = Entry(file: file, names: values("musicName"), artists: values("artists"))
           for key in Set(values("musicName").map({ Recording.normalized(Recording.base($0)) }))
           where !key.isEmpty {
             titles[key, default: []].append(entry)
@@ -109,9 +117,13 @@ actor Lookup {
     func files(for song: Recording) -> [String] {
       let key = Recording.normalized(Recording.base(song.title))
       let matches = titles[key] ?? []
-      return matches.lazy.filter { item in
+      let known = matches.filter { item in
         item.artists.contains { song.matches(song.title, $0) }
-      }.prefix(3).map(\.file)
+      }.map { item in
+        (item.file, item.names.map { song.strangers($0, item.artists.joined(separator: ", ")) }.min() ?? 0)
+      }
+      let closest = known.map(\.1).min()
+      return known.filter { $0.1 == closest }.prefix(3).map(\.0)
     }
   }
 
