@@ -7,7 +7,7 @@
 <body>
 <script type="module">
 import { DOG, FOX, Painter, pose, TILE } from "/docs/page/animals.js";
-import { estimate, sing } from "/docs/page/song.js";
+import { estimate } from "/docs/page/song.js";
 import { Stage, channels } from "/docs/page/stage.js";
 
 const folder = new URLSearchParams(location.search).get("songs") ?? "/docs/page";
@@ -102,7 +102,7 @@ class Desk {
     ctx.stroke();
     const size = Math.min(dock * .8, (wide - 16) / apps.length * .92), step = (wide - 16 - size) / (apps.length - 1);
     apps.forEach((app, i) => ctx.drawImage(icons[app], inset + 8 + i * step, top + (dock - size) / 2, size, size));
-    this.stage.fading = 0;
+    this.stage.fading = options.pointer ? 1 : 0;
     this.stage.draw(t, options);
     const cw = this.canvas.width / this.stage.scale * zoom, ch = this.canvas.height / this.stage.scale * zoom;
     ctx.globalAlpha = alpha;
@@ -195,28 +195,29 @@ window.pictures = {
   },
   pencil: () => window.pictures.portrait(DOG),
   brush: () => window.pictures.portrait(FOX),
-  /** Fast, paused, silent, and without them. */
+  /** Under the pointer, and without them. */
   async moment(name) {
-    const view = { w: 420, h: 200, zoom: name === "fast" ? .66 : .78, inset: 14, dock: 34, radius: 14, alone: name === "doodless", apps: APPS.filter(a => !["facetime", "reminders", "weather", "trash"].includes(a)) }, ctx = paper(view.w, view.h);
-    const later = (row, by) => ({ ...row, tokens: row.tokens.map(t => ({ ...t, start: t.start + by, end: t.end + by })) });
-    const { tonight, still, venice, subway } = songs;
-    const [song, t, options] = {
-      fast: () => scene(tonight, 1, .3),
-      break: () => [{ ...venice, rows: [venice.rows[0], later(venice.rows[1], 17)] }, venice.lines[0][1] + 9],
-      pause: () => [...scene(still, 0, .6), { paused: .9 }],
-      doodless: () => scene(subway, 0, .5),
-    }[name]();
-    new Desk(song, view).draw(ctx, t, 0, 0, options);
+    const view = { w: 420, h: 200, zoom: .78, inset: 14, dock: 34, radius: 14, alone: name === "doodless", apps: APPS.filter(a => !["facetime", "reminders", "weather", "trash"].includes(a)) }, ctx = paper(view.w, view.h);
+    const [song, t] = name === "clear" ? scene(songs.kyoto, 1, .4) : scene(songs.louvre, 1, .5), pointer = name === "clear" ? { x: 292, y: 46 } : null;
+    new Desk(song, view).draw(ctx, t, 0, 0, { pointer });
     chip(ctx, song, 16, 16, 38);
+    if (pointer) {
+      ctx.translate(view.inset + pointer.x * view.zoom, view.h - view.dock - 7 - pointer.y * view.zoom);
+      const arrow = new Path2D("M0 0v19.2l4.6-4.3 3 7.3 3.7-1.5-3-7.2h6.4z");
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke(arrow);
+      ctx.fillStyle = "#000";
+      ctx.fill(arrow);
+    }
     return out(ctx.canvas, .9);
   },
-  fast: () => window.pictures.moment("fast"),
-  break: () => window.pictures.moment("break"),
-  pause: () => window.pictures.moment("pause"),
+  clear: () => window.pictures.moment("clear"),
   doodless: () => window.pictures.moment("doodless"),
   /** Behind the icons of the disk image. */
   async disk() {
-    const ctx = paper(600, 400), rows = sing(["Drop me over there, will you?"], { from: 1, pace: .1 });
+    const ctx = paper(600, 400), rows = [{ exact: false, tokens: estimate("Drop me over there, will you?", 1, 4.1) }];
     const desk = new Desk({ ...songs.kyoto, rows }, { w: 600, h: 400, zoom: 1, inset: 40, dock: 40 });
     // Finder writes the names of the icons in black.
     desk.light = true;
@@ -237,15 +238,16 @@ window.pictures = {
   /** Three songs, one after the other, frame by frame. */
   async film(count, i) {
     const w = 1040, h = 270, list = [["still", 3], ["romantic", 5], ["kyoto", 4]];
-    this.reel ??= list.map(([id, lines]) => {
-      const song = { ...songs[id], rows: songs[id].rows.slice(0, lines) };
-      return { song, long: songs[id].lines[lines - 1][1] + 2.6, desk: new Desk(song, { w, h, zoom: 1.08, inset: 16, dock: 62, title: true }) };
+    this.reel ??= list.map(([id, lines], i) => {
+      // Only the first begins with its title. The others come in where the words do.
+      const song = { ...songs[id], rows: songs[id].rows.slice(0, lines) }, from = i ? songs[id].lines[0][0] - 1.1 : 0;
+      return { song, from, long: songs[id].lines[lines - 1][1] + 2.6 - from, desk: new Desk(song, { w, h, zoom: 1.08, inset: 16, dock: 62, title: i === 0 }) };
     });
     let t = i / count.rate, k = 0;
     while (k < this.reel.length - 1 && t >= this.reel[k].long) t -= this.reel[k++].long;
-    const { song, long, desk } = this.reel[k], ctx = this.pen ??= paper(w, h);
+    const { song, from, long, desk } = this.reel[k], ctx = this.pen ??= paper(w, h);
     ctx.clearRect(0, 0, w, h);
-    desk.draw(ctx, t, 0, 0, {}, Math.min(1, Math.max(0, (long - t) / .35)));
+    desk.draw(ctx, from + t, 0, 0, {}, Math.min(1, Math.max(0, (long - t) / .35), k ? t / .35 : 1));
     chip(ctx, song, 22, 20, 54);
     const small = document.createElement("canvas");
     [small.width, small.height] = [w * 1.2, h * 1.2];

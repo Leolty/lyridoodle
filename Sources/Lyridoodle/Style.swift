@@ -111,17 +111,11 @@ struct Style: Codable, Equatable {
   var font: NSFont { Typeface.named(family).font(size) }
   /// For the name of the artist.
   func signature(_ size: Double) -> NSFont { Typeface.named(family).signature(size) }
-  var faceLabel: String { Typeface.named(family).label }
 
   static func rgb(_ value: Int) -> F4 {
     F4(
       Float((value >> 16) & 255) / 255, Float((value >> 8) & 255) / 255, Float(value & 255) / 255, 1
     )
-  }
-  static func adaptive(_ light: Int, _ dark: Int) -> NSColor {
-    NSColor(name: nil) { appearance in
-      color(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
-    }
   }
   static func color(_ value: Int) -> NSColor {
     let v = rgb(value)

@@ -19,7 +19,7 @@
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c&logo=claude&logoColor=white" alt="Built by Claude Code and GPT-6.3 Astra"></a>
 </p>
 
-<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. The dachshund writes the title and erases it, and then the two take turns, one line each. Whoever has finished clears the line away."></p>
+<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
 
 <table>
   <tr>
@@ -28,23 +28,24 @@
   </tr>
 </table>
 
-There’s no player, no playlist and no dark box behind the text. Only the words and the two of them, on whatever wallpaper you have.
-
-## However the song goes
+## Never in your way
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/pictures/fast.webp" width="400" alt="Tonight by PinkPantheress. A quick line is being painted."><br><b>Fast</b><br>no time to walk back, so they hop</td>
-    <td align="center" width="50%"><img src="docs/pictures/break.webp" width="400" alt="Venice Bitch by Lana Del Rey. Nobody sings. The animals rest under three small dots."><br><b>A long solo</b><br>a short nap, and three dots to count you back in</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/pictures/pause.webp" width="400" alt="Still Standing by Phoebe Bridgers. The dachshund has stopped in the middle of a word and looks at you."><br><b>Paused</b><br>they stop in the middle of a letter and look at you</td>
-    <td align="center"><img src="docs/pictures/doodless.webp" width="400" alt="The Subway by Chappell Roan. A line in the middle of the Dock, without the animals."><br><b>Doodless</b><br>only the words, when you’d like it quiet</td>
+    <td align="center" width="50%"><img src="docs/pictures/clear.webp" width="400" alt="Kyoto by Phoebe Bridgers. The words fade where the pointer is."><br><b>There’s no window</b><br>clicks go through, words fade at the pointer</td>
+    <td align="center" width="50%"><img src="docs/pictures/doodless.webp" width="400" alt="The Louvre by Lorde. A line in the middle of the Dock, without the animals."><br><b>Or go Doodless</b><br>only the words, when you’d like it quiet</td>
   </tr>
 </table>
 
+No player, no playlist and no dark box behind the text. When your Dock icons grow, the animals climb over them. When the music stops, they leave.
+
+## However the song goes
+
 - **A new song** begins with its title and its artist. If the singing starts right away, they go in small letters on the right.
+- **A fast one** leaves no time to walk back, so they hop.
+- **A long solo** is for a short nap. Three small dots count you back in.
 - **A held word** stays with the voice, and rises a little while it lasts.
+- **A pause** stops them in the middle of a letter, and they look up at you.
 - **A line is never cut** and never scrolls. Only one that’s longer than your whole Dock goes over two rows.
 
 Ten songs I love, on my Dock:
@@ -71,7 +72,7 @@ Ten songs I love, on my Dock:
   </tr>
 </table>
 
-The pencil in the menu bar says what’s playing and where the lyrics came from. It also hides them, and it takes **a lyrics file of your own** for the song that’s on, as LRC or TTML.
+The dachshund in the menu bar says what’s playing and where the lyrics came from. It also hides them, and it takes **a lyrics file of your own** for the song that’s on, as LRC or TTML.
 
 ## Installing
 
@@ -85,13 +86,11 @@ They need a Dock at the bottom of the screen that doesn’t hide.
 
 ## Light and private
 
-**They’re never in your way.** Clicks go straight through to what’s behind. The words fade around your pointer, and when your Dock icons grow, the animals climb over them.
-
 **They cost very little.** Measured on an M1 Pro:
 
 | | One CPU core |
 | --- | --: |
-| Writing, 60 frames a second | about 7% |
+| Writing, 60 frames a second | about 6% |
 | Asleep during a long break | about 2% |
 | The music is paused or off | under 0.3% |
 

@@ -20,16 +20,6 @@ export function estimate(text, from, to) {
     return { text: piece, start, end: t };
   });
 }
-/** Sing some plain text, with this many seconds for each letter. */
-export function sing(lines, { from = 0, pace = 0.1, breath = 0.12 } = {}) {
-  let t = from;
-  return lines.map(text => {
-    const long = max(1.1, (text.length + 2) * pace), start = t;
-    t += long + breath;
-    return { exact: false, tokens: estimate(text, start, start + long) };
-  });
-}
-
 // MARK: The score
 
 function tipOf(line, t) {

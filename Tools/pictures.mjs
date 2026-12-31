@@ -21,7 +21,7 @@ const save = (file, data) => {
 const drawn = { ready: "window.set" };
 await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) => {
   const set = { banner: "pictures/banner.webp", songs: "pictures/songs.webp", card: "page/card.jpg", still: "pictures/still.webp" };
-  for (const name of ["fast", "break", "pause", "doodless"]) set[name] = `pictures/${name}.webp`;
+  for (const name of ["clear", "doodless"]) set[name] = `pictures/${name}.webp`;
   if (!draft) for (const name of ["pencil", "brush"]) set[name] = `pictures/${name}.webp`;
   for (const [name, file] of Object.entries(set)) if (wants(name)) save(`${target}/${file}`, await run(`return pictures.${name}()`));
   if (!draft && wants("disk")) {

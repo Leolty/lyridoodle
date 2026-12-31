@@ -56,8 +56,6 @@ nav a:not(.button):hover { color: #fff; }
 }
 .button:hover { background: rgb(255 255 255 / .86); }
 .button.small { padding: .5em 1em; font-size: .95rem; }
-.button.quiet { background: rgb(255 255 255 / .17); color: #fff; }
-.button.quiet:hover { background: rgb(255 255 255 / .25); }
 
 /* Words on the left, a cover on the right, the Dock below. */
 .hero, .scene {
@@ -70,7 +68,7 @@ nav a:not(.button):hover { color: #fff; }
 .hero .words p { font-size: clamp(1.1875rem, 1.6vw, 1.375rem); }
 .words .get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 1.7rem; font-size: 1.1875rem; }
 .get small { font-size: 1rem; }
-.scene .button, .switch, #line { margin-top: .5rem; }
+.switch { margin-top: .5rem; }
 
 /* Ten songs. The shelf runs off the right side of the window. */
 .shelf {
@@ -96,6 +94,9 @@ button.album { cursor: pointer; }
 .floor .veil { mask: linear-gradient(transparent, #000 42%); }
 .floor .veil .air { inset: auto 0 0; }
 #stage { position: absolute; z-index: 2; }
+.guide { position: absolute; z-index: 3; left: -1px; top: -1px; width: 18px; fill: #000; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); opacity: 0; transition: opacity .3s; }
+.guide.on { opacity: 1; }
+@media (hover: none) { .mouse { display: none; } }
 .dock {
   --pad: calc(var(--tile) * .13);
   position: absolute; left: 50%; bottom: 8px; translate: -50%; pointer-events: auto; width: max-content; display: flex; align-items: center; gap: calc(var(--tile) * .1); padding: var(--pad) calc(var(--pad) * 1.4);
@@ -114,10 +115,6 @@ button.album { cursor: pointer; }
 .switch :checked + i { background: #34c759; }
 .switch :checked + i::after { translate: 20px; }
 .switch :focus-visible + i { outline: 3px solid #fff; outline-offset: 3px; }
-#line {
-  width: min(100%, 25rem); padding: .7em 1em; border: 0; border-radius: 12px; font: inherit; color: #fff; background: rgb(255 255 255 / .16);
-}
-#line::placeholder { color: rgb(255 255 255 / .6); }
 
 .end { padding: 16svh var(--edge) 40px; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 30px clamp(32px, 6vw, 96px); margin-top: 72px; font-size: 1.0625rem; }
@@ -129,7 +126,7 @@ footer p + p { margin-top: .3rem; }
 /* Without WebGL, or without scripts */
 .still { position: absolute; inset: auto 0 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .live .still { display: none; }
-html:not(.live) :is(#stage, .dock, .shelf, #pause, .switch, #line) { display: none; }
+html:not(.live) :is(#stage, .dock, .shelf, .guide, .switch, .mouse) { display: none; }
 
 @media (max-width: 760px) {
   :root { --cover: min(46vw, 24svh); --floor: calc(var(--tile) * 1.3 + 148px); }
@@ -149,5 +146,4 @@ html:not(.live) :is(#stage, .dock, .shelf, #pause, .switch, #line) { display: no
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .album { transition: none; }
-  #pause { display: none; }
 }

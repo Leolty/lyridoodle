@@ -45,55 +45,25 @@
     <div class="shelf" role="group" aria-label="Ten songs. Choose one, and they draw it."></div>
   </section>
 
-  <section class="scene" data-song="cowboy">
+  <section class="scene" id="pair">
     <div class="words">
       <h2>He writes. She&nbsp;paints.</h2>
-      <p>The dachshund is a pencil, with an eraser on his tail. The fox’s tail is the brush. They take a line each, and wipe it away when it’s over.</p>
+      <p>The dachshund is a pencil, with an eraser on his tail. The fox’s tail is the brush. They take a line each, nap through the long solos, and look up when you pause.</p>
     </div>
   </section>
 
-  <section class="scene" data-song="louvre">
+  <section class="scene" id="clear">
     <div class="words">
-      <h2>Right on the&nbsp;word.</h2>
-      <p>The tip is always on the word you’re hearing. Hold a note, and the word holds with it.</p>
+      <h2>Never in your&nbsp;way.</h2>
+      <p>There’s no window. Clicks go straight through, and the words fade wherever your pointer is. <span class="mouse">Try it.</span></p>
     </div>
   </section>
 
-  <section class="scene" data-song="tonight">
-    <div class="words">
-      <h2>They keep up.</h2>
-      <p>They know the whole song before it starts. When there’s no time to walk back, they hop.</p>
-    </div>
-  </section>
-
-  <section class="scene" data-song="still">
-    <div class="words">
-      <h2>Pause, and they look&nbsp;up.</h2>
-      <p>They stop in the middle of a letter and wait for you.</p>
-      <p><button type="button" class="button quiet" id="pause">Pause the song</button></p>
-    </div>
-  </section>
-
-  <section class="scene" data-song="venice">
-    <div class="words">
-      <h2>Long solo? Short&nbsp;nap.</h2>
-      <p>Three small dots count you back in. They’re on their feet before the singer is.</p>
-    </div>
-  </section>
-
-  <section class="scene" data-song="subway">
+  <section class="scene" id="plain">
     <div class="words">
       <h2>Or go Doodless.</h2>
       <p>Only the words. The two of them get the day off.</p>
       <p><label class="switch"><input type="checkbox" role="switch" id="doodless" checked><i></i>Doodless</label></p>
-    </div>
-  </section>
-
-  <section class="scene" data-song="island">
-    <div class="words">
-      <h2>Give them a&nbsp;line.</h2>
-      <p>Anything you’d like to see on a Dock.</p>
-      <p><input type="text" id="line" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Type something" aria-label="Your line"></p>
     </div>
   </section>
 
@@ -106,7 +76,7 @@
       <div><dt>Opening it the first time</dt><dd>Drag it into Applications and open it. macOS will say that it can’t check the app. Click Done, then go to System Settings, Privacy &amp; Security, and click Open Anyway. After that, turn on Follow Apple Music and play a song.</dd></div>
       <div><dt>What it needs</dt><dd>Apple Music, and a Dock at the bottom that stays on the screen. Apple silicon or Intel.</dd></div>
       <div><dt>What it sends</dt><dd>The title and the artist, to look up the lyrics on <a href="https://lrclib.net">LRCLIB</a>, and on LyricsDB if you switch that on. Nothing else. There’s no account and no tracking.</dd></div>
-      <div><dt>What it stays out of</dt><dd>Clicks go straight through, and words fade near your pointer. When the music stops they leave, and use next to nothing.</dd></div>
+      <div><dt>What it uses</dt><dd>Very little: about 6% of one CPU core while they draw. When the music stops they leave, and use next to nothing.</dd></div>
     </dl>
   </section>
 
@@ -114,6 +84,7 @@
     <div class="veil" aria-hidden="true"><div class="air"></div></div>
     <canvas id="stage" role="img" aria-label="A dachshund and a fox take turns to draw the lines of a song above the Dock"></canvas>
     <div class="dock" id="dock" aria-hidden="true"></div>
+    <svg class="guide" viewBox="0 0 18 27" aria-hidden="true"><path d="M1.5 1.5v19.2l4.6-4.3 3 7.3 3.7-1.5-3-7.2h6.4z"/></svg>
     <img class="still" src="pictures/still.webp" alt="A dachshund writes a line of a song above the Dock with his nose, and a fox waits for her turn">
   </div>
 </main>

@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports, ideas and pull requests are welcome. If the words are off, the title of the song and where its lyrics came from (click the pencil in the menu bar) help most. Please leave the lyrics themselves out of issues, tests and pictures.
+Bug reports, ideas and pull requests are welcome. If the words are off, the title of the song and where its lyrics came from (click the dachshund in the menu bar) help most. Please leave the lyrics themselves out of issues, tests and pictures.
 
 ## What it should stay
 
@@ -21,7 +21,7 @@ scripts/build.sh         # makes build/Lyridoodle.app. Quit the installed one be
 scripts/site.sh          # shows the project page on http://localhost:4322/lyridoodle/
 ```
 
-Without music, choose **Rehearse on the Dock** in the menu of the pencil while **Follow Apple Music** is off.
+Without music, choose **Rehearse on the Dock** in the menu of the dachshund while **Follow Apple Music** is off.
 
 ## How it’s put together
 
@@ -41,9 +41,9 @@ Everything on the Dock is worked out from one number, the time in the song. Noth
 
 The page in [`docs`](docs) has no build step and no libraries. `page/animals.js` and `page/song.js` are the same animals and the same plan again in JavaScript. If you change `Puppet`, `Trip` or `Plan`, change them there, too. If you change a shape or the fur, run `python3 Tools/shader.py`, which translates the shader.
 
-`node Tools/pictures.mjs` draws the pictures of the README and the page. It needs Node 22, Google Chrome and Python with Pillow.
+`node Tools/pictures.mjs` draws the pictures of the README and the page, and `node Tools/icon.mjs` draws the icon. They need Node 22, Google Chrome and Python with Pillow.
 
 ## Releasing
 
 1. Put the new number into `VERSION`, and what is new into `CHANGELOG.md`.
-2. Push a tag such as `v1.0.1`. GitHub runs the tests, builds the disk image and publishes it with that part of the changelog.
+2. Push a tag such as `v1.2.0`. GitHub runs the tests, builds the disk image and publishes it with that part of the changelog.
