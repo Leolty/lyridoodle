@@ -72,6 +72,7 @@ import AppKit
   private var paused: (position: Double, since: Double)?
   private var stopped: Double?
   private var reading: Task<Void, Never>?, artwork: Task<Void, Never>?, restyling: Task<Void, Never>?
+  private(set) var shortDock = false { didSet { if shortDock != oldValue { note() } } }
   private var checked = 0.0
   private var lastPointer: CGPoint?
 
@@ -118,7 +119,6 @@ import AppKit
 
   func retime() {
     delay = UserDefaults.standard.integer(forKey: "DelayMS")
-    pending = nil
     if stage != nil { build() }
   }
   /// Ask again, after a file or a source was added or taken away.
@@ -131,6 +131,7 @@ import AppKit
       turn = nil
       pending = nil
       voice = .unknown
+      status = .searching
       read(track)
     }
   }
@@ -161,6 +162,7 @@ import AppKit
     paused = nil
     stopped = nil
     lastPointer = nil
+    shortDock = false
   }
 
   // MARK: Music
@@ -300,10 +302,10 @@ import AppKit
   }
 
   private func accept(_ found: Sheet, for track: Recording) {
-    guard song == track, stopped == nil, let first = found.rows.first else { return }
+    guard !Task.isCancelled, song == track, stopped == nil, let first = found.rows.first else { return }
     let t = now
     if let current = sheet {
-      guard current.source != found.source, found.improves(current) else { return }
+      guard found.improves(current) else { return }
       if let plan = stage?.plan, t > (current.rows.first?.start ?? 0) - 0.4 {
         if let next = found.takeover(from: plan, after: t) {
           pending = (found, next.at, next.row, next.artist)
@@ -342,7 +344,7 @@ import AppKit
     artwork?.cancel()
     cover = nil
     guard style.useArtwork, let track = song, !rehearsing else { return }
-    artwork = Task {
+    artwork = Task(priority: .utility) {
       guard let data = await music.cover(of: track), !Task.isCancelled else { return }
       let paint = await Task.detached(priority: .userInitiated) { Pigment.cover(data) }.value
       guard let paint, !Task.isCancelled, song == track else { return }
@@ -370,7 +372,9 @@ import AppKit
   private func build(seamless: Bool = false) {
     guard prepared, let song else { return }
     let prior = stage
-    guard let dock = Dock.measure(), dock.rect.width >= 380 else {
+    let measured = Dock.measure()
+    shortDock = measured.map { $0.rect.width < 380 } ?? false
+    guard let dock = measured, !shortDock else {
       // Hidden, on the side, or behind a full-screen app. Look again soon.
       stage = nil
       prior?.panel.orderOut(nil)
@@ -415,6 +419,17 @@ import AppKit
     return .playing
   }
 
+  private func switchTo(_ next: (sheet: Sheet, at: Double, row: Double, artist: Artist)) {
+    pending = nil
+    sheet = next.sheet
+    turn = (next.row, next.artist)
+    began = nil
+    joined = nil
+    if case .corner(let since) = stage?.billing, now < since + Opening.corner { joined = since }
+    statusOfSheet()
+    build(seamless: true)
+  }
+
   private func frame(_ time: Double) {
     guard let stage else {
       build()
@@ -441,15 +456,16 @@ import AppKit
       return
     }
     if let next = pending, t >= next.at {
-      pending = nil
-      sheet = next.sheet
-      turn = (next.row, next.artist)
-      began = nil
-      joined = nil
-      if case .corner(let since) = stage.billing, t < since + Opening.corner { joined = since }
-      statusOfSheet()
-      build(seamless: true)
-      return
+      // A timing adjustment or a dropped frame can skip the planned boundary.
+      // Never jump into a word that has already started.
+      if t > next.row + 0.05, let plan = stage.plan {
+        pending = next.sheet.takeover(from: plan, after: t).map {
+          (next.sheet, $0.at, $0.row, $0.artist)
+        }
+      } else {
+        switchTo(next)
+        return
+      }
     }
     stage.draw(t, pointer: pointer)
     run(stage.tempo.rawValue)

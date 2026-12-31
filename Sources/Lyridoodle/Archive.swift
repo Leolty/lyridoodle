@@ -9,7 +9,10 @@ struct Archive: Sendable {
   var cache = URL.cachesDirectory.appending(path: "com.leoii22.Lyridoodle/Timed-v2")
   var library = URL.applicationSupportDirectory.appending(path: "Lyridoodle/Imports")
   private func url(_ song: Recording, in folder: URL) -> URL {
-    let key = [song.title, song.artist, String(song.duration.rounded())].joined(separator: "\u{0}")
+    // Older downloads may have been matched against different guest credits.
+    // Keep the identity of user imports stable across the stricter matcher.
+    let version = folder == cache ? "credits-v2\u{0}" : ""
+    let key = version + [song.title, song.artist, String(song.duration.rounded())].joined(separator: "\u{0}")
     return folder.appending(
       path: SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined())
   }
@@ -18,6 +21,9 @@ struct Archive: Sendable {
   }
   func remove(_ song: Recording) throws {
     try FileManager.default.removeItem(at: url(song, in: library))
+  }
+  static func lifetime(_ sheet: Sheet, extra: Bool) -> TimeInterval {
+    sheet.complete ? 7 * 86400 : (extra ? 600 : 3600)
   }
   func read(_ song: Recording, extra: Bool) -> Sheet? {
     let manual = imported(song)
@@ -28,7 +34,7 @@ struct Archive: Sendable {
       extra || sheet.source != "LyricsDB"
     else { return nil }
     if !manual {
-      let lifetime: Double = sheet.rows.allSatisfy(\.exact) ? 7 * 86400 : (extra ? 600 : 3600)
+      let lifetime = Self.lifetime(sheet, extra: false)
       guard
         let age = try? file.resourceValues(forKeys: [.contentModificationDateKey])
           .contentModificationDate,
@@ -42,9 +48,12 @@ struct Archive: Sendable {
     let manager = FileManager.default
     try manager.createDirectory(at: folder, withIntermediateDirectories: true)
     try JSONEncoder().encode(sheet).write(to: url(song, in: folder), options: .atomic)
-    guard !manual,
-      let files = try? manager.contentsOfDirectory(
-        at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+    if !manual { prune() }
+  }
+  func prune() {
+    let manager = FileManager.default
+    guard let files = try? manager.contentsOfDirectory(
+        at: cache, includingPropertiesForKeys: [.contentModificationDateKey])
     else { return }
     let dates = files.compactMap { file -> (URL, Date)? in
       guard

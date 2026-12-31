@@ -87,9 +87,17 @@ struct Recording: Sendable, Equatable {
     return found.filter { !$0.isEmpty && $0 != main }
   }
   /// A version with a guest can have the title and the length of the one
-  /// without, and other words. Zero if the same people are on both.
-  func strangers(_ name: String, _ performer: String) -> Int {
-    Self.guests(title, artist).symmetricDifference(Self.guests(name, performer)).count
+  /// without, and other words. Validate credits before comparing timing.
+  func sameVersion(_ name: String, _ performer: String) -> Bool {
+    matches(name, performer) && Self.guests(title, artist) == Self.guests(name, performer)
+  }
+
+  // The fuzzy backup returns timing, without the recording credits needed to
+  // distinguish a featured performance from the original.
+  var needsVersionCheck: Bool {
+    !Self.guests(title, "").isEmpty || !Self.guests(artist, "").isEmpty
+      || title.range(of: #"(?i)(?:[(\[]|\s[-–]\s).*\b(live|remix|cover|demo|edit|acoustic|instrumental|karaoke)\b"#,
+                     options: .regularExpression) != nil
   }
   /// The title for the opening. A guest who is in the credit already isn't
   /// named again.
@@ -221,7 +229,9 @@ enum Timings {
   static func hasWordDetail(_ tokens: [LyricToken]) -> Bool {
     guard let first = tokens.first else { return false }
     // A single span containing a whole phrase supplies only a line time.
-    return tokens.count > 1 || first.text.split(whereSeparator: { $0.isWhitespace }).count == 1
+    if tokens.count > 1 { return true }
+    // A single unspaced CJK phrase can contain many words.
+    return estimate(first.text, from: first.start, to: first.end).count == 1
   }
 
   /// Lines written by many hands. A second line with the same time is a

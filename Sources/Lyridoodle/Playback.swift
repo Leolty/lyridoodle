@@ -22,10 +22,16 @@ extension Sheet {
   /// Better timing often arrives while somebody is singing already. Take over
   /// where a new row starts, so no word changes under the nose.
   func takeover(from plan: Plan, after t: Double) -> (at: Double, row: Double, artist: Artist)? {
-    for (p, turn) in plan.turns.enumerated() where turn.start > t + 0.15 {
-      if let row = rows.first(where: { abs($0.start - turn.start) < 0.7 }) {
-        return (min(row.start, turn.start) - 0.02, row.start, plan.score.artist(p))
-      }
+    for (p, turn) in plan.turns.enumerated() where turn.start > t + 0.17 {
+      let line = plan.score.lines[plan.score.passes[p].lowerBound]
+      let words = Recording.normalized(line.text)
+      guard !words.isEmpty else { continue }
+      // Only switch at the same phrase, with time left to prepare both versions.
+      guard let row = rows.first(where: {
+        abs($0.start - turn.start) <= 0.15 && Recording.normalized($0.text) == words
+      }) else { continue }
+      let at = min(row.start, turn.start) - 0.02
+      if at > t + 0.15 { return (at, row.start, plan.score.artist(p)) }
     }
     return nil
   }

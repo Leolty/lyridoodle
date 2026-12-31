@@ -42,6 +42,17 @@ struct Style: Codable, Equatable {
   var automatic = true
   // Optional fields keep looks saved by earlier versions intact.
   var assignments: [String: String]?
+  var manualFamily: String?
+
+  mutating func chooseByGenre(_ enabled: Bool, fallback: String) {
+    if enabled {
+      if family != Self.byGenre { manualFamily = family }
+      family = Self.byGenre
+    } else {
+      family = manualFamily ?? fallback
+    }
+  }
+
   var wash: Int?
   var endInk: Int?
   /// Only the words. The two of them have the day off.

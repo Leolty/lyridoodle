@@ -87,7 +87,7 @@ struct SettingsView: View {
       }
     } footer: {
       Text(
-        "To find the words, Lyridoodle sends the title and artist of the song to LRCLIB. Nothing else leaves your Mac."
+        "Lyridoodle sends the song title and artist to LRCLIB. It searches the AMLL catalog on your Mac and requests matching files from GitHub. Album artwork stays on your Mac."
       )
       .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -112,7 +112,7 @@ struct SettingsView: View {
           "Choose by genre",
           isOn: Binding(
             get: { wardrobe.style.family == Style.byGenre },
-            set: { wardrobe.style.family = $0 ? Style.byGenre : look.family }))
+            set: { wardrobe.style.chooseByGenre($0, fallback: look.family) }))
         Button("Edit…") { wardrobe.editingGenres = true }
       }
       Picker("Size", selection: $wardrobe.style.size) {
@@ -127,13 +127,7 @@ struct SettingsView: View {
       Toggle(
         isOn: Binding(
           get: { wardrobe.style.automatic },
-          set: { automatic in
-            if !automatic {
-              wardrobe.style.wash = wardrobe.style.wash ?? 0
-              wardrobe.style.ink = Style.washes[wardrobe.style.wash ?? 0].1
-            }
-            wardrobe.style.automatic = automatic
-          })
+          set: { wardrobe.style.automatic = $0 })
       ) {
         Text("Match the album cover")
         Text("Songs without a cover get a color of their own.")
@@ -281,7 +275,7 @@ private struct GenreList: View {
                   var map = style.assignments ?? [:]
                   map[Style.genres[i].name] = face
                   style.assignments = map
-                  style.family = Style.byGenre
+                  style.chooseByGenre(true, fallback: face)
                   wardrobe.style = style
                 })
             ) {

@@ -101,16 +101,16 @@ These are the app’s own numbers. Showing any animation also gives macOS’s wi
 | | What it gets |
 | --- | --- |
 | [LRCLIB](https://lrclib.net) | the title and the artist of the song |
-| [AMLL](https://github.com/amll-dev/amll-ttml-db) on GitHub | nothing about you. Lyridoodle downloads the list of songs once a day, searches it on your Mac and fetches the file that fits |
+| [AMLL](https://github.com/amll-dev/amll-ttml-db) on GitHub | Lyridoodle searches a downloaded catalog locally and requests matching files by name |
 | LyricsDB, only if you switch it on | the title and the artist of the song |
 
-The lyrics it finds stay on your Mac for up to a week, so it doesn’t have to ask again. The album cover is only looked at here.
+Downloaded lyrics are reused for up to a week. Older files are cleared on launch and when saving new matches. The album cover is only looked at here.
 
 ## Where the timing comes from
 
-Some songs come with the time of every word. For those, the nose is exactly where the voice is. Others only say when a line begins. Then Lyridoodle works out the words from their length and their punctuation. The menu tells you which one you’re looking at.
+Some songs come with the time of every word. For those, the animals follow the timestamps in the lyrics. Others only say when a line begins. Then Lyridoodle works out the words from their length and their punctuation. The menu tells you which one you’re looking at.
 
-A match has to fit the title, the artist, the guests and the length of your recording, so a live version or a remix doesn’t get the words of the album. If nothing fits, he signs the title and they leave the Dock empty, rather than draw you the wrong words.
+Lyridoodle checks the title, artist and featured credits from LRCLIB and AMLL and compares timing with the recording length. Different editions can still be hard to tell apart. If nothing fits, he signs the title and they leave the Dock empty, rather than draw you the wrong words.
 
 ## Building
 

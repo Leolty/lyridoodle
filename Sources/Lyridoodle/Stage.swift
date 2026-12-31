@@ -447,6 +447,11 @@ final class Stage {
     captions[i] ?? keep(i, order(i).draw())
   }
   @discardableResult private func keep(_ i: Int, _ pictures: Lettering.Pictures) -> Lettering {
+    // Prefetched layers arrive outside the display transaction. Never let
+    // Core Animation fade a cached caption in or out on its own clock.
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
     let made = Lettering(order(i), pictures)
     words.addSublayer(made.root)
     captions[i] = made

@@ -105,7 +105,10 @@ private actor Library {
   let track = Recording(
     title: "Tin Boat (2021 Remaster)", artist: "Apricot", duration: 20, genre: "Private genre")
   let library = Library(networkDown: networkDown)
-  let lookup = Lookup(fetch: { try await library.fetch($0) })
+  let lookup = Lookup(fetch: { url in
+    if url.lastPathComponent.hasSuffix("ttml") { try await Task.sleep(for: .milliseconds(50)) }
+    return try await library.fetch(url)
+  })
   let found = try #require(try await lookup.resolve(track) { await library.save($0) })
   #expect(found.complete && found.source == "AMLL" && found.rows.first?.text == "My paper sea")
   // Lines are there first, and the time of every word a little later.
@@ -215,4 +218,52 @@ private actor Library {
     """#.utf8)
   #expect(try Lookup.best(json, for: alone)?.rows.first?.text == "On my own")
   #expect(try Lookup.best(json, for: both)?.rows.first?.text == "With you")
+}
+
+@Test func rejectTheOnlyHitWhenTheGuestIsWrong() throws {
+  let track = Recording(title: "Tin Boat (feat. Plum)", artist: "Apricot", duration: 20)
+  let json = Data(#"[{"trackName":"Tin Boat","artistName":"Apricot","duration":20,"syncedLyrics":"[00:01]A cloud"}]"#.utf8)
+  #expect(try Lookup.best(json, for: track) == nil)
+  let raw = Data(#"{"metadata":[["musicName",["Tin Boat"]],["artists",["Apricot"]]],"rawLyricFile":"one.ttml"}"#.utf8)
+  #expect(Lookup.Catalogue(raw).files(for: track).isEmpty)
+  #expect(track.needsVersionCheck)
+  #expect(track.sameVersion("Tin Boat", "Apricot & Plum"))
+}
+
+@Test(arguments: [true, false]) func completeTimingCancelsSlowProvider(_ amllFirst: Bool) async throws {
+  let song = Recording(title: "Tin Boat", artist: "Apricot", duration: 20)
+  let library = Library()
+  let lookup = Lookup(fetch: { url in
+    let lrclib = url.host == "lrclib.net"
+    if lrclib == amllFirst {
+      try await Task.sleep(for: .seconds(2))
+      Issue.record("The slow provider should have been cancelled")
+    }
+    if lrclib {
+      return Data(#"[{"trackName":"Tin Boat","artistName":"Apricot","duration":20,"syncedLyrics":"[00:01]<00:01>My <00:02>cloud<00:04>"}]"#.utf8)
+    }
+    return try await library.fetch(url)
+  })
+  let answer = try await lookup.resolve(song) { _ in }
+  #expect(answer?.source == (amllFirst ? "AMLL" : "LRCLIB"))
+}
+
+@Test func cachedLinesSurviveAnOfflineUpgrade() async throws {
+  let song = Recording(title: "Tin Boat", artist: "Apricot", duration: 20)
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let archive = Archive(cache: folder, library: folder.appending(path: "own"))
+  let lines = Sheet(rows: Timings.lrc("[00:01]My paper sea", duration: 20), source: "LRCLIB")
+  try archive.store(lines, for: song)
+  let library = Library()
+  let lookup = Lookup(archive: archive, fetch: { _ in throw URLError(.notConnectedToInternet) })
+  let result = try await lookup.resolve(song, extra: true) { await library.save($0) }
+  #expect(await library.early?.source == "LRCLIB")
+  #expect(result?.source == "LRCLIB")
+}
+
+@Test func singleUnspacedPhraseIsEstimated() {
+  let rows = Timings.lrc("[00:01]<00:01>小狗画月亮<00:05>", duration: 12)
+  #expect(rows.first?.exact == false)
+  #expect(rows.first?.tokens.count == 5)
 }

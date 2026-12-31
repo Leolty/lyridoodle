@@ -13,6 +13,7 @@ import AppKit
   }
   private static let app = "com.apple.Music"
   private let desk = Desk()
+  private let artwork = Artwork()
   private var poll: Timer?
   private var asking = false, again = false
   private var misses = 0
@@ -98,7 +99,7 @@ import AppKit
   /// The cover of the current song, from the Music app on this Mac.
   func cover(of track: Recording) async -> Data? {
     guard enabled else { return nil }
-    return await desk.cover(of: track)
+    return await artwork.get(for: track)
   }
 }
 
@@ -158,31 +159,43 @@ private final class Desk: @unchecked Sendable {
       .track(
         song, position: max(0, position), playing: reply.atIndex(5)?.booleanValue ?? false, at: now))
   }
+}
 
-  func cover(of track: Recording) async -> Data? {
-    await withCheckedContinuation { done in
-      queue.async {
-        let script = NSAppleScript(
-          source: """
-            if application id "com.apple.Music" is not running then return {}
-            with timeout of 4 seconds
-              tell application id "com.apple.Music"
-                set theSong to current track
-                if (count of artworks of theSong) is 0 then return {}
-                return {name of theSong, artist of theSong, raw data of artwork 1 of theSong}
-              end tell
-            end timeout
-            """)
-        guard let reply = script?.executeAndReturnError(nil), reply.numberOfItems == 3,
-          reply.atIndex(1)?.stringValue == track.title,
-          reply.atIndex(2)?.stringValue ?? "" == track.artist, let data = reply.atIndex(3)?.data,
-          data.count > 100, data.count < 40_000_000
-        else {
-          done.resume(returning: nil)
-          return
-        }
-        done.resume(returning: data)
-      }
+// Use Music's scripting dictionary directly for the optional, slower artwork
+// request. This leaves the serial AppleScript queue free to follow playback.
+private actor Artwork {
+  typealias Descriptor = NSAppleEventDescriptor
+
+  func get(for track: Recording) -> Data? {
+    guard !Task.isCancelled else { return nil }
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else { return nil }
+    let target = Descriptor(processIdentifier: app.processIdentifier)
+    func object(_ kind: OSType, _ form: OSType, _ key: Descriptor, in parent: Descriptor) -> Descriptor? {
+      let spec = Descriptor.record()
+      spec.setDescriptor(Descriptor(typeCode: kind), forKeyword: OSType(keyAEDesiredClass))
+      spec.setDescriptor(Descriptor(enumCode: form), forKeyword: OSType(keyAEKeyForm))
+      spec.setDescriptor(key, forKeyword: OSType(keyAEKeyData))
+      spec.setDescriptor(parent, forKeyword: OSType(keyAEContainer))
+      return spec.coerce(toDescriptorType: OSType(typeObjectSpecifier))
     }
+    func read(_ property: OSType, of parent: Descriptor) -> Descriptor? {
+      guard !Task.isCancelled, let ref = object(OSType(typeProperty), OSType(formPropertyID), Descriptor(typeCode: property), in: parent)
+      else { return nil }
+      let query = Descriptor(eventClass: OSType(kAECoreSuite), eventID: OSType(kAEGetData), targetDescriptor: target,
+                             returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+      query.setParam(ref, forKeyword: OSType(keyDirectObject))
+      let reply = try? query.sendEvent(options: [.waitForReply, .neverInteract], timeout: 2)
+      return reply?.paramDescriptor(forKeyword: OSType(keyDirectObject))
+    }
+    // pTrk, pnam, pArt, cArt, pRaw. Retain Music's reference to this track
+    // across all reads, even if the user skips ahead.
+    guard let current = read(0x7054726b, of: .null()),
+          read(0x706e616d, of: current)?.stringValue == track.title,
+          read(0x70417274, of: current)?.stringValue ?? "" == track.artist,
+          let art = object(0x63417274, OSType(formAbsolutePosition), Descriptor(int32: 1), in: current),
+          let data = read(0x70526177, of: art)?.data,
+          data.count > 100, data.count < 40_000_000
+    else { return nil }
+    return data
   }
 }

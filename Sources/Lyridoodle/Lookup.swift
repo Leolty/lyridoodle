@@ -21,11 +21,14 @@ actor Lookup {
   }()
   typealias Fetch = @Sendable (URL) async throws -> Data
   private let fetch: Fetch?
-  init(fetch: Fetch? = nil) { self.fetch = fetch }
+  init(archive: Archive? = nil, fetch: Fetch? = nil) {
+    self.fetch = fetch
+    self.archive = archive ?? (fetch == nil ? Archive() : nil)
+  }
   private var index: Catalogue?
-  private var cache: [(Recording, Sheet, Bool)] = []
+  private var cache: [(Recording, Sheet, Bool, Date)] = []
   private var blockedUntil = [String: Date]()
-  private let archive = Archive()
+  private let archive: Archive?
   func forget(_ song: Recording) { cache.removeAll { $0.0 == song } }
 
   static let backupHost = "lyricsdb.kollod.dev"
@@ -61,17 +64,12 @@ actor Lookup {
       guard let seconds = record.duration, abs(seconds - song.duration) <= 2.5,
         record.syncedLyrics != nil
       else { return false }
-      return song.matches(record.trackName, record.artistName)
-    }.map { (record: $0, strangers: song.strangers($0.trackName, $0.artistName)) }
-    .sorted {
-      ($0.strangers, abs(($0.record.duration ?? 0) - song.duration))
-        < ($1.strangers, abs(($1.record.duration ?? 0) - song.duration))
+      return song.sameVersion(record.trackName, record.artistName)
+    }.sorted {
+      abs(($0.duration ?? 0) - song.duration) < abs(($1.duration ?? 0) - song.duration)
     }
     var fallback: Sheet?
-    var strangers = 0
-    for (item, others) in candidates {
-      // Never take the words of another version while there are some for this one.
-      if fallback != nil, others > strangers { break }
+    for item in candidates {
       let rows = Timings.lrc(item.syncedLyrics ?? "", duration: song.duration)
       guard !rows.isEmpty else { continue }
       let sheet = Sheet(rows: rows, source: "LRCLIB")
@@ -79,7 +77,6 @@ actor Lookup {
         if sheet.improves(current) { fallback = sheet }
       } else {
         fallback = sheet
-        strangers = others
       }
     }
     return fallback
@@ -117,13 +114,10 @@ actor Lookup {
     func files(for song: Recording) -> [String] {
       let key = Recording.normalized(Recording.base(song.title))
       let matches = titles[key] ?? []
-      let known = matches.filter { item in
-        item.artists.contains { song.matches(song.title, $0) }
-      }.map { item in
-        (item.file, item.names.map { song.strangers($0, item.artists.joined(separator: ", ")) }.min() ?? 0)
-      }
-      let closest = known.map(\.1).min()
-      return known.filter { $0.1 == closest }.prefix(3).map(\.0)
+      return matches.filter { item in
+        let credit = item.artists.joined(separator: ", ")
+        return item.names.contains { song.sameVersion($0, credit) }
+      }.prefix(3).map(\.file)
     }
   }
 
@@ -155,46 +149,63 @@ actor Lookup {
     }
     return data
   }
+  private struct ResultSet: Sendable {
+    var sheets: [Sheet] = []
+    var failed = false
+  }
+
+  private func library(_ song: Recording) async -> ResultSet {
+    do {
+      for (attempt, query) in song.queries.enumerated() {
+        if attempt != 0 && fetch == nil { try await Task.sleep(for: .milliseconds(225)) }
+        let data = try await get(Self.search(query))
+        if !data.isEmpty, let hit = try Self.best(data, for: song) {
+          return ResultSet(sheets: [hit])
+        }
+      }
+      return ResultSet()
+    } catch { return ResultSet(failed: true) }
+  }
+
   func resolve(_ song: Recording, extra: Bool = false, early: @Sendable (Sheet) async -> Void)
     async throws -> Sheet?
   {
+    try Task.checkCancellation()
+    cache.removeAll { $0.3 <= Date() }
     if let hit = cache.first(where: { $0.0 == song && $0.2 == extra }) { return hit.1 }
-    if fetch == nil, let saved = archive.read(song, extra: extra),
-      saved.source == Archive.own || !extra || saved.source == "LyricsDB"
-        || saved.complete
-    {
-      return saved
-    }
-    // Ask both places at once. Lines from one are shown while the other is
-    // still looking for the time of every word.
-    async let words = catalogued(song)
     var answer: Sheet?
-    var searchFailed = false
-    for (attempt, query) in song.queries.enumerated() {
-      if attempt != 0 && fetch == nil { try await Task.sleep(for: .milliseconds(225)) }
-      do {
-        let data = try await get(Self.search(query))
-        if !data.isEmpty { answer = try Self.best(data, for: song) }
-      } catch {
-        searchFailed = true
-        break  // No further spellings while this service is down.
+    var fromDisk = false
+    if let saved = archive?.read(song, extra: extra) {
+      if saved.source == Archive.own || !extra || saved.source == "LyricsDB" || saved.complete {
+        return saved
       }
-      if answer != nil { break }
+      answer = saved
+      fromDisk = true
+      await early(saved)
+    }
+
+    // Publish usable lyrics in arrival order. A complete match ends the race.
+    var failed = false
+    try await withThrowingTaskGroup(of: ResultSet.self) { group in
+      group.addTask { await self.library(song) }
+      group.addTask { await self.catalogued(song) }
+      for try await result in group {
+        try Task.checkCancellation()
+        failed = failed || result.failed
+        for candidate in result.sheets {
+          if let answer, !candidate.improves(answer) { continue }
+          answer = candidate
+          fromDisk = false
+          if candidate.complete {
+            group.cancelAll()
+            return
+          }
+          await early(candidate)
+        }
+      }
     }
     try Task.checkCancellation()
-    if let answer, !answer.complete { await early(answer) }
-    let (sheets, broken) = await words
-    var failed = broken
-    if answer?.complete != true {
-      for candidate in sheets {
-        if let answer, !candidate.improves(answer) { continue }
-        answer = candidate
-        if candidate.complete { break }
-      }
-    }
-    try Task.checkCancellation()
-    if extra && answer?.complete != true {
-      if let answer, answer.source == "AMLL" { await early(answer) }
+    if extra && !song.needsVersionCheck && answer?.complete != true {
       do {
         let data = try await get(Self.backup(song))
         if let next = Archive.parse(data, duration: song.duration, source: "LyricsDB"),
@@ -203,31 +214,41 @@ actor Lookup {
           answer.map({ next.improves($0) }) ?? true
         {
           answer = next
+          fromDisk = false
         }
       } catch { failed = true }
     }
     try Task.checkCancellation()
     if let answer {
-      if !failed || answer.detailed {
-        cache.insert((song, answer, extra), at: 0)
-        if fetch == nil { try? archive.store(answer, for: song) }
+      if !fromDisk && (!failed || answer.detailed) {
+        let expiry = Date().addingTimeInterval(Archive.lifetime(answer, extra: extra))
+        cache.insert((song, answer, extra, expiry), at: 0)
+        try? archive?.store(answer, for: song)
       }
       if cache.count > 6 { cache.removeLast() }
-    } else if failed || searchFailed {
+    } else if failed {
       throw URLError(.cannotLoadFromNetwork)
     }
     return answer
   }
 
   /// Word timing from the AMLL database, and whether it could be reached.
-  private func catalogued(_ song: Recording) async -> ([Sheet], Bool) {
+  private func catalogued(_ song: Recording) async -> ResultSet {
     do {
       if index == nil {
         let raw = try await catalogue()
         // A few megabytes of names. Read them away from the other request.
-        index = await Task.detached(priority: .userInitiated) { Catalogue(raw) }.value
+        try Task.checkCancellation()
+        let loading = Task.detached(priority: .userInitiated) { Catalogue(raw) }
+        let built = await withTaskCancellationHandler {
+          await loading.value
+        } onCancel: {
+          loading.cancel()
+        }
+        try Task.checkCancellation()
+        index = built
       }
-    } catch { return ([], true) }
+    } catch { return ResultSet(failed: true) }
     var sheets = [Sheet]()
     var failed = false
     for file in index?.files(for: song) ?? [] {
@@ -241,7 +262,7 @@ actor Lookup {
       sheets.append(sheet)
       if sheet.complete { break }
     }
-    return (sheets, failed)
+    return ResultSet(sheets: sheets, failed: failed)
   }
   /// The list of songs is kept for a day.
   private func catalogue() async throws -> Data {

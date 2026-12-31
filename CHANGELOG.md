@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+- A complete lyric match can start the show while the other service is still looking. Cached lines stay available when an optional lookup fails.
+- Lyridoodle checks featured credits more carefully and waits for a matching phrase before switching to better timing.
+- Overlapping voices keep their word timestamps. Changing the timing slider preserves pending upgrades.
+- Album covers load separately from playback checks. Switching back from automatic colors or lettering restores your choices.
+- The menu explains when the Dock is too short. Settings describes how lyric lookups work.
+
 ## 1.2.0
 
 - A new icon: one stroke that starts as handwriting and ends as a dachshund. He is in the menu bar, too.

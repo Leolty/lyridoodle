@@ -198,3 +198,28 @@ private func opening(_ title: String, first: Double?, known: Double = 0.4, width
   let short = Phrase.rows([Phrase("One more", [0.5, 0.8])], from: 1) + Phrase.rows([Phrase("and again", [0.5, 0.8])], from: 8)
   #expect(Plan(Score(width: 900, sheet: Sheet(rows: short, source: "")), width: 900).rest(5) == nil)
 }
+
+@Test func lateOrUnrelatedRowsNeverInterruptAWord() {
+  let current = Sheet(rows: Timings.lrc("[00:01]A cloud\n[00:30]A blue hill", duration: 40), source: "A")
+  let plan = Plan(Score(width: 500, sheet: current, centered: true), width: 500)
+  func takeover(_ line: String) -> Double? {
+    Sheet(rows: Timings.lrc(line, duration: 40), source: "B").takeover(from: plan, after: 29.8)?.at
+  }
+  #expect(takeover("[00:29.40]A blue hill") == nil)
+  #expect(takeover("[00:29.90]A blue hill") == nil)
+  #expect(takeover("[00:30]A different hill") == nil)
+  #expect(takeover("[00:30]A blue hill!") == 29.98)
+}
+
+@Test func overlappingVoicesPreserveWordStarts() throws {
+  let first = LyricRow(tokens: [
+    LyricToken(text: "Blue ", start: 1, end: 2.5),
+    LyricToken(text: "sky", start: 2.5, end: 4)
+  ], exact: true)
+  let second = LyricRow(tokens: [LyricToken(text: "Home", start: 3.2, end: 6)], exact: true)
+  let score = Score(width: 660, sheet: Sheet(rows: [first, second], source: "Duet"))
+  let outgoing = try #require(score.lines.first)
+  #expect(outgoing.words.last?.start == 2.5)
+  #expect(outgoing.end == 3.2)
+  #expect(outgoing.departure == outgoing.tip(at: 3.2))
+}

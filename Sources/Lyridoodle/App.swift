@@ -22,6 +22,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    Task.detached(priority: .utility) { Archive().prune() }
     makeMenu()
     conductor.changed = { [weak self] in self?.refresh() }
     if following {
@@ -78,7 +79,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     artistItem.title = song.map { short($0.artist) } ?? ""
     artistItem.isHidden = song?.artist.isEmpty ?? true
     let advice = Dock.problem.map { "\($0), so they have a place to stand" }
-    statusItem.title = advice ?? status.text
+    let guidance = advice ?? (conductor.shortDock ? "Add icons to the Dock or increase its size" : nil)
+    statusItem.title = guidance ?? status.text
     toggle.title =
       following
       ? (hidden ? "Show Lyrics" : "Hide Lyrics")
@@ -91,7 +93,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     wardrobe.following = following
     wardrobe.trouble = status == .denied
     wardrobe.status =
-      advice ?? song.flatMap { conductor.song == nil ? nil : "\($0.title): \(status.text)" }
+      guidance ?? song.flatMap { conductor.song == nil ? nil : "\($0.title): \(status.text)" }
       ?? status.text
     wardrobe.song = status == .rehearsal ? nil : conductor.song
     wardrobe.cover = conductor.cover

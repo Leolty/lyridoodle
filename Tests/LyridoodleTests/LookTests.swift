@@ -103,3 +103,15 @@ private let song = Recording(
     }
   }
 }
+
+@Test func rememberManualChoices() {
+  var style = Style(family: "Poem", ink: Style.colors[5].1, automatic: false)
+  style.chooseByGenre(true, fallback: "Novel")
+  style.automatic = true
+  let auto = style.forSong(song)
+  style.chooseByGenre(false, fallback: auto.family)
+  style.automatic = false
+  #expect(style.forSong(song).family == "Poem")
+  #expect(style.forSong(song).ink == Style.colors[5].1)
+  #expect(style.wash == nil)
+}

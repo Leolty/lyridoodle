@@ -75,6 +75,7 @@ struct Line {
   // Glyphs have fractional advances. A rounded layout width can shift a
   // paw by a whole point at an otherwise seamless change of writer.
   var departure: Double {
+    if exact, let last = words.last, last.end > end { return tip(at: end) }
     guard gap == 0, let last = words.last, abs(last.end - end) < 0.0001 else { return right }
     return last.right
   }
@@ -258,7 +259,9 @@ struct Score {
       let joinTime = linked && !row.exact ? min(0.16, (next - row.start) * 0.06) : 0
       let last = i + 1 == sections.count
       let end = last ? row.end : max(row.start + 0.001, min(row.end, next - joinTime))
-      if row.end > end {
+      // Overlapping singers hand off at the incoming voice. Keep every
+      // timestamp of the outgoing singer up to that point.
+      if row.end > end && !row.exact {
         let k = (end - row.start) / max(0.001, row.end - row.start)
         beats = beats.map {
           WordBeat(
