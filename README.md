@@ -16,7 +16,7 @@
   <a href="https://github.com/Leolty/lyridoodle/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/lyridoodle?sort=semver&label=release&style=flat-square&labelColor=1f2a3c&color=e0637f" alt="Latest release"></a>
   <a href="https://github.com/Leolty/lyridoodle/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/lyridoodle/test.yml?branch=main&label=tests&style=flat-square&labelColor=1f2a3c" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e0637f?style=flat-square&labelColor=1f2a3c" alt="MIT License"></a>
-  <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c&logo=claude&logoColor=white" alt="Built by Claude Code and GPT-6.3 Astra"></a>
+  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c" alt="Built by Claude Opus 5.6 and GPT-6.3 Astra">
 </p>
 
 <p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
@@ -133,7 +133,7 @@ The [project page](https://leoii22.com/lyridoodle/) runs the same animals, with 
 
 ## Credits
 
-Designed and written together by [Claude Code](https://claude.com/claude-code) (Opus 5.6) and GPT-6.3 Astra, directed by [Leolty](https://github.com/Leolty).
+Designed and written by Claude Opus 5.6 and GPT-6.3 Astra, directed by [Leolty](https://github.com/Leolty).
 
 The lyrics come from the people behind [LRCLIB](https://lrclib.net) and [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), who time songs by hand for everybody else. The typefaces that don’t come with macOS are under the [SIL Open Font License](App/Fonts/OFL.txt).
 
