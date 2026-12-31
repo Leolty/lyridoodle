@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- A new icon: one stroke that starts as handwriting and ends as a dachshund. He is in the menu bar, too.
+- Apostrophes in the lyrics are curly, as they should be in large letters.
+
 ## 1.1.1
 
 - The names of the icons in the disk image are easy to read again.

@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The icon</title>
+<style>body { margin: 0 } svg { display: block }</style>
+<script type="module">
+// One stroke, from a pencil line to a stripe of paint. The first loop is a tail, the second an ear.
+// Everything is drawn in 1024 units.
+const ink = [43, 47, 58], plum = [143, 58, 92], coral = [255, 90, 95];
+const floor = 740, chest = 736;
+const tail = [[170, 560], [252, 522], [310, 452], [316, 374], [278, 336], [240, 378], [254, 462], [324, 512]];
+const ear = [[414, 522], [506, 496], [574, 430], [622, 346], [678, 300], [718, 356], [706, 452], [652, 508], [612, 444], [642, 332], [712, 274], [800, 292]];
+const face = [[866, 344], [900, 392], [880, 446], [820, 472], [764, 504], [chest + 2, 566], [chest, 620], [chest, 680], [chest, floor]];
+const belly = [[chest, 690], [chest - 16, 646], [chest - 62, 626], [chest - 140, 623], [chest - 248, 626], [chest - 304, 652], [chest - 328, floor]];
+// A few pixels have no room for loops.
+const short = [[330, 372], [338, 452], [400, 508], [500, 508], [572, 440], [616, 340], [694, 284], [790, 298]];
+
+const looks = [
+  { upTo: 20, back: short, width: [70, 104], grow: [.3, .6], turn: [.36, .46], scale: 1, x: -98, y: 4 },
+  { upTo: 40, back: short, width: [58, 92], grow: [.3, .6], turn: [.36, .46], scale: 1, x: -98, y: 0 },
+  { upTo: 64, back: [...tail, ...ear], width: [42, 86], grow: [.52, .72], turn: [.6, .7], scale: .88, x: -19, y: -2 },
+  { upTo: Infinity, back: [...tail, ...ear], width: [34, 78], grow: [.52, .72], turn: [.6, .7], scale: .86, x: -19, y: -2 },
+];
+
+/** A smooth curve through the points, as a hand would draw it. */
+function curve(points, steps = 60) {
+  const n = points.length, at = [0];
+  for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]) ** .75);
+  const bends = [0, 1].map(axis => {
+    const v = points.map(p => p[axis]), a = Array(n).fill(0), b = Array(n).fill(1), c = Array(n).fill(0), r = Array(n).fill(0), m = Array(n).fill(0);
+    for (let i = 1; i < n - 1; i++) {
+      const before = at[i] - at[i - 1], after = at[i + 1] - at[i];
+      a[i] = before; b[i] = 2 * (before + after); c[i] = after;
+      r[i] = 6 * ((v[i + 1] - v[i]) / after - (v[i] - v[i - 1]) / before);
+    }
+    for (let i = 1; i < n; i++) { const w = a[i] / b[i - 1]; b[i] -= w * c[i - 1]; r[i] -= w * r[i - 1]; }
+    m[n - 1] = r[n - 1] / b[n - 1];
+    for (let i = n - 2; i >= 0; i--) m[i] = (r[i] - c[i] * m[i + 1]) / b[i];
+    return m;
+  });
+  const out = [];
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < steps; j++) {
+    const h = at[i + 1] - at[i], u = j / steps, w = 1 - u;
+    out.push([0, 1].map(d => w * points[i][d] + u * points[i + 1][d] + h * h / 6 * ((w ** 3 - w) * bends[d][i] + (u ** 3 - u) * bends[d][i + 1])));
+  }
+  return [...out, points[n - 1]];
+}
+
+const ease = ([a, b], t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t))})`;
+
+function stroke({ back, width, grow, turn }) {
+  const dots = [curve([...back, ...face]), curve(belly)].flat(), run = [0];
+  for (let i = 1; i < dots.length; i++) run.push(run[i - 1] + Math.hypot(dots[i][0] - dots[i - 1][0], dots[i][1] - dots[i - 1][1]));
+  return dots.map(([x, y], i) => {
+    const t = run[i] / run.at(-1), k = ease(turn, t);
+    const radius = (width[0] + (width[1] - width[0]) * ease(grow, t)) / 2;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${radius.toFixed(1)}" fill="${k < .5 ? mix(ink, plum, k * 2) : mix(plum, coral, k * 2 - 1)}"/>`;
+  }).join("");
+}
+
+const tile = (() => { // Straight sides, and corners that ease in.
+  const a = 100, b = 924, far = 238, near = 67;
+  return `M${a + far} ${a}H${b - far}C${b - near} ${a} ${b} ${a + near} ${b} ${a + far}V${b - far}C${b} ${b - near} ${b - near} ${b} ${b - far} ${b}H${a + far}C${a + near} ${b} ${a} ${b - near} ${a} ${b - far}V${a + far}C${a} ${a + near} ${a + near} ${a} ${a + far} ${a}Z`;
+})();
+
+/** `size`: the size it is seen at. Small ones are drawn bolder. */
+window.icon = (size, pixels = size) => {
+  const look = looks.find(l => size <= l.upTo);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 1024 1024">
+    <defs>
+      <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efe8"/></linearGradient>
+      <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-opacity=".26"/></filter>
+    </defs>
+    <path d="${tile}" fill="url(#paper)" filter="url(#shadow)"/>
+    <g transform="translate(${512 + look.x} ${512 + look.y}) scale(${look.scale}) translate(-512 -512)">${stroke(look)}</g>
+  </svg>`;
+};
+document.body.innerHTML = [512, 256, 128, 64, 32, 16].map(size => icon(size)).join("");
+window.set = true;
+</script>

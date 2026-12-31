@@ -23,8 +23,8 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="360" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and corrects with his tail</td>
-    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="360" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and dusts the words away with it</td>
+    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="400" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and corrects with his tail</td>
+    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="400" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and dusts the words away with it</td>
   </tr>
 </table>
 

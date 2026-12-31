@@ -144,7 +144,8 @@ window.pictures = {
     headline(ctx, ["Lyrics, drawn", "on your Dock."], 70, 194, 62);
     ctx.font = "400 23px system-ui";
     ctx.fillStyle = SOFT;
-    ctx.fillText("Lyridoodle, for Apple Music on the Mac", 72, 304);
+    ctx.drawImage(await image("/docs/icon.png"), 66, 283, 48, 48);
+    ctx.fillText("Lyridoodle, for Apple Music on the Mac", 122, 315);
     shelf(ctx, song, 640, 62, 268, 17);
     return out(ctx.canvas, .9);
   },
