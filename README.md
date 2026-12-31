@@ -4,7 +4,7 @@
   </a>
 </p>
 
-<p align="center">Play a song in Apple Music.<br>A dachshund and a fox take turns drawing every word as it’s sung.</p>
+<p align="center">Play a song in Apple Music or Spotify.<br>A dachshund and a fox take turns drawing every word as it’s sung.</p>
 
 <p align="center">
   <a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a>
@@ -79,7 +79,7 @@ The dachshund in the menu bar says what’s playing and where the lyrics came fr
 
 1. Open [Lyridoodle.dmg](https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg) and drag Lyridoodle into your Applications folder.
 2. Open it. The first time, macOS says that it can’t check the app. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only need to do this once.
-3. Turn on **Follow Apple Music**. Allow access to Music when macOS asks, then play a song.
+3. Choose **Apple Music** or **Spotify** in Settings and turn on Follow. Allow access to the selected player when macOS asks, then play a song.
 
 macOS asks because Lyridoodle isn’t notarized by Apple, which requires a paid developer membership. [Apple explains the steps here](https://support.apple.com/102445). If you would rather not override the check, you can [build the app yourself](#building).
 
@@ -113,9 +113,7 @@ Some songs come with the time of every word. For those, the animals follow the t
 
 Lyridoodle checks the title, artist and featured credits from LRCLIB and AMLL and compares timing with the recording length. If nothing fits, he signs the title and they leave the Dock empty, rather than draw you the wrong words.
 
-## 2.0 preview
-
-The [current download](https://github.com/Leolty/lyridoodle/releases/latest) is 1.2.1 for Apple Music. [Build from source](#building) to try these changes.
+## New in 2.0
 
 - **Lettering** automatically picks from six quieter faces by genre. All twelve are still available by hand.
 - **Choose Lyrics…** lets you preview and remember a different timed version for a song. Pick **Use Automatic Lyrics** to switch back.
