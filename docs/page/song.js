@@ -97,22 +97,24 @@ function split(rows, room, measure) {
 }
 
 /** The whole song, laid out along the Dock. `measure` gives the width of a text. */
-export function makeScore(width, rows, measure, { centered = false, first = DOG } = {}) {
+export function makeScore(width, rows, measure, { centered = false, alone = false, first = DOG } = {}) {
+  centered ||= alone;
   const limit = width - MARGIN;
-  const sections = split(rows, limit - INSET, measure);
+  const sections = split(rows, alone ? width - 2 * MARGIN : limit - INSET, measure);
   const widths = sections.map(row => ceil(measure(textOf(row))));
-  const home = centered ? max(INSET, floor((width - max(0, ...widths)) / 2)) : INSET;
+  const home = centered ? max(alone ? MARGIN : INSET, floor((width - max(0, ...widths)) / 2)) : INSET;
   const lines = [];
   let pass = 0, x = home;
   sections.forEach((row, i) => {
     const w = widths[i], text = textOf(row), after = sections[i + 1], start = startOf(row);
     const rested = i > 0 && start - endOf(sections[i - 1]) >= INTERVAL;
     if (x > home && (centered || rested || x + w > limit)) { pass++; x = home; }
+    if (alone) x = floor((width - w) / 2);
     const over = endOf(row), next = after ? startOf(after) : over;
     const gutter = row.exact ? mix(13, 32, ease((next - over) / 0.18)) : 32;
     const linked = !centered && after && next - over < INTERVAL
       && x + w + gutter + widths[i + 1] <= limit;
-    if (!linked && x > home && after) {
+    if (!linked && !alone && x > home && after) {
       const clear = home + widths[i + 1] + 16;
       if (clear + w <= limit) x = max(x, clear);
     }
@@ -174,6 +176,46 @@ export function finish(score) {
     return { index, artist: score.artist(line.pass), time: t, tip, lift };
   };
   return score;
+}
+/** When a line has the Dock to itself, if nobody writes. */
+export function solo({ lines }, i) {
+  const enter = i => {
+    if (!i) return lines[0].start - 1;
+    return lines[i].start - min(1, max(0.1, (lines[i].start - lines[i - 1].end) * 0.45));
+  };
+  const from = enter(i), next = i + 1 < lines.length ? enter(i + 1) : Infinity;
+  return { enter: from, rise: min(0.3, max(0.14, (lines[i].start - from) * 0.9)), leave: min(next, lines[i].end + 1.6) };
+}
+/** Words that are sung for a long time. They rise a little with the voice. */
+export function heldOf(line) {
+  if (!line.exact) return [];
+  const found = [], { words } = line;
+  let from = 0;
+  words.forEach((word, i) => {
+    if (i + 1 < words.length && words[i + 1].left - word.right <= 0.5) return;
+    const parts = words.slice(from, i + 1), note = parts.reduce((a, b) => b.end - b.start > a.end - a.start ? b : a);
+    from = i + 1;
+    const { start, end } = note;
+    if (parts.length > 6 || end - start < 1) return;
+    found.push({ left: parts[0].left, right: word.right, rise: t => ease((t - start - 0.2) / min(1.1, (end - start) * 0.6))
+      * (1 - ease((t - end) / 0.5)) * ease((end - start - 0.7) / 0.8) });
+  });
+  return found;
+}
+/** Three dots keep the place of the next line during a long break. */
+export function restAt({ lines: rows }, plan, opening, t) {
+  let i = -1, since;
+  if (t < rows[0].start) {
+    if (!opening) return null;
+    since = opening.clear + 0.6;
+  } else {
+    i = rows.findLastIndex(row => row.start <= t);
+    if (i + 1 >= rows.length || rows[i + 1].start - rows[i].end < INTERVAL) return null;
+    const { gone } = plan.lines[i];
+    since = (Number.isFinite(gone) ? gone : rows[i].end + 2) + 0.6;
+  }
+  const until = plan.lines[i + 1].appear;
+  return until - since > 4 && t >= since && t < until ? { since, until, x: rows[i + 1].x } : null;
 }
 const departure = line => {
   const last = line.words.at(-1);

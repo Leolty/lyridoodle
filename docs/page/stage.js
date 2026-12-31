@@ -1,7 +1,7 @@
 // One song on a Dock: the words, the paint and the two animals, on a canvas.
 // Everything is measured in points, like in the app. See Stage and Lettering.
 import { DOG, FOX, TILE, ease, mix, partner, puppet, unit } from "./animals.js";
-import { makeOpening, makePlan, makeScore, pause } from "./song.js";
+import { heldOf, makeOpening, makePlan, makeScore, pause, restAt, solo } from "./song.js";
 
 const { min, max, abs, sin, PI, ceil } = Math;
 
@@ -88,7 +88,7 @@ function grain(scale) {
 }
 
 /** A line on paper, and the same line in paint. */
-function letter(line, style, artist, scale) {
+function letter(line, style, artist, scale, plain) {
   const wide = line.width + 2 * PAD, tall = ceil(style.ascent + 22), base = tall - 13;
   const paper = sheet(wide, tall, scale), paint = sheet(wide, tall, scale);
   outline(paper, style, scale, style.weight * 2);
@@ -106,12 +106,13 @@ function letter(line, style, artist, scale) {
   paint.fillStyle = tint;
   paint.fillRect(0, 0, wide, tall);
   paint.globalCompositeOperation = "source-atop";
-  const wash = paint.createLinearGradient(0, base + 3, 0, base - style.cap), brush = artist === FOX;
+  const wash = paint.createLinearGradient(0, base + 3, 0, base - style.cap), brush = artist === FOX && !plain;
   [[0, `rgba(0,0,0,${brush ? .17 : .08})`], [.37, "rgba(255,255,255,0)"],
     [.84, `rgba(255,255,255,${brush ? .43 : .16})`], [1, "rgba(255,255,255,.08)"]]
     .forEach(([at, color]) => wash.addColorStop(at, color));
   paint.fillStyle = wash;
   paint.fillRect(0, 0, wide, tall);
+  if (plain) return { paper: paper.canvas, paint: paint.canvas, wide, tall };
   if (brush) {
     paint.strokeStyle = "rgba(255,255,255,.23)";
     paint.lineWidth = 0.72;
@@ -136,6 +137,9 @@ function outline(ctx, style, scale, width) {
   ctx.shadowOffsetY = 0.58 * scale;
 }
 /** Cut a long name short, at a word if possible. */
+/** A guest who is in the credit already isn't named again. */
+const headline = ({ title, artist = "" }) => title.replace(/\s*[([]?\b(?:feat\.?|featuring|ft\.?)\s+([^)\]]+)[)\]]?/i,
+  (all, guest) => artist.toLowerCase().includes(guest.trim().toLowerCase()) ? "" : all) || title;
 function fit(text, font, room, pen) {
   pen.font = font;
   const width = s => pen.measureText(s).width;
@@ -160,18 +164,18 @@ export class Stage {
    * @param width   Of the Dock, in points.
    * @param side    Free space beside the Dock.
    */
-  constructor(canvas, painter, song, { width, height = 112, side = 40, zoom = 1, size = 22, centered = false, first = DOG }) {
-    Object.assign(this, { canvas, painter, song, width, height, side, zoom });
+  constructor(canvas, painter, song, { width, height = 112, side = 40, zoom = 1, size = 22, centered = false, alone = false, first = DOG }) {
+    Object.assign(this, { alone, canvas, painter, song, width, height, side, zoom });
     this.scale = zoom * min(3, window.devicePixelRatio || 1);
     this.ctx = canvas.getContext("2d");
     const style = this.style = makeStyle({ ...song, size });
     canvas.width = Math.round((width + 2 * side) * this.scale);
     canvas.height = Math.round(height * this.scale);
-    this.score = makeScore(width, song.rows, style.measure, { centered, first });
+    this.score = makeScore(width, song.rows, style.measure, { centered, alone, first });
     this.opening = null;
     if (song.title) {
       const room = width - 163;
-      const name = fit(song.title, style.font, room > 560 ? room * 0.66 : room, this.ctx);
+      const name = fit(headline(song), style.font, room > 560 ? room * 0.66 : room, this.ctx);
       this.opening = makeOpening(name, { width, measure: style.measure, first: this.score.lines[0].start });
     }
     this.plan = makePlan(this.score, width, { opening: this.opening, arrival: song.enters ? 0 : null });
@@ -184,7 +188,7 @@ export class Stage {
 
   lettering(key, line, artist) {
     let made = this.letters.get(key);
-    if (!made) this.letters.set(key, made = letter(line, this.style, artist, this.scale));
+    if (!made) this.letters.set(key, made = letter(line, this.style, artist, this.scale, this.alone));
     return made;
   }
 
@@ -203,6 +207,7 @@ export class Stage {
     this.home = [scale, 0, 0, -scale, this.side * scale, this.canvas.height - TILE.baseline * scale];
     ctx.setTransform(...this.home);
 
+    if (this.alone) return this.speak(t, opacity, pointer);
     const singer = score.artist(score.lines[score.index(t)].pass);
     const poses = [plan.animal(singer, t), plan.animal(partner(singer), t)];
     poses.forEach((p, i) => {
@@ -213,6 +218,7 @@ export class Stage {
     this.after = [];
     ctx.globalAlpha = opacity;
     this.write(t, floor, opacity);
+    this.dots(restAt(score, plan, opening, t), t, floor, opacity);
     if (this.fading > 0.005 && pointer) this.clear(pointer.x);
     // The paint on his nose and on her tail is the paint of the word.
     for (const p of poses.toReversed()) this.animal(p, opacity);
@@ -250,6 +256,64 @@ export class Stage {
     return this.pointer ? 1 - 0.94 * this.fading * (1 - ease((abs(this.pointer.x - x) - 55) / 93)) : 1;
   }
 
+  /** Only the words, one line at a time. */
+  speak(t, opacity, pointer) {
+    const { score, opening, ctx, style, song } = this, i = score.index(t);
+    this.poses = [];
+    ctx.globalAlpha = 1;
+    if (opening && t < opening.trip.leave + 0.35) {
+      const alpha = ease((t - opening.began - 0.3) / 0.5) * (1 - ease((t - opening.trip.leave) / 0.35)) * opacity;
+      ctx.font = style.by;
+      const wide = song.artist ? ctx.measureText(song.artist).width + 14 : 0, { title } = opening;
+      ctx.save();
+      ctx.translate(this.width / 2 - (title.x + title.right + wide) / 2, 0);
+      this.show("title", title, DOG, { fill: Infinity, alpha, until: Infinity, floor: 0, time: null });
+      this.byline(alpha, title, 0);
+      ctx.restore();
+      return;
+    }
+    for (let k = max(0, i - 2); k <= min(score.lines.length - 1, i + 1); k++) {
+      const line = score.lines[k], { enter, rise, leave } = solo(score, k), sung = t >= line.start;
+      const come = ease((t - enter) / rise), go = ease((t - leave) / 0.26);
+      if (come <= 0 || go >= 1) continue;
+      this.show(k, line, DOG, {
+        fill: !sung ? -Infinity : t < line.end ? score.cue(t).index === k ? score.cue(t).tip : Infinity : Infinity,
+        alpha: come * (1 - go) * mix(0.7, 1, sung ? 1 : ease(1 - (line.start - t) / 0.32)) * opacity,
+        until: Infinity, floor: 8 * go - 6 * (1 - come), time: sung && t < line.end ? t : null, clock: t,
+      });
+    }
+    this.dots(restAt(score, this.plan, opening, t), t, 0, opacity, this.width / 2);
+    if (this.fading > 0.005 && pointer) this.clear(pointer.x);
+  }
+
+  dots(rest, t, floor, opacity, middle = null) {
+    if (!rest) return;
+    const { ctx, style } = this, u = style.size / 22, done = (t - rest.since) / max(0.1, rest.until - rest.since - 0.5) * 3;
+    ctx.save();
+    ctx.globalAlpha = 0.92 * ease((t - rest.since) / 0.7) * ease((rest.until - t) / 0.4) * opacity;
+    ctx.translate(middle === null ? rest.x : middle - 19 * u, floor + 40 + 5 * u);
+    const alpha = ctx.globalAlpha;
+    for (let i = 0; i < 3; i++) {
+      const r = 2.9 * u * (1 + 0.05 * sin(t * 1.7 - i * 0.55)), x = (i * 15 + 4) * u;
+      const dot = r => { ctx.beginPath(); ctx.arc(x, 0, r, 0, 2 * PI); };
+      ctx.globalAlpha = alpha;
+      dot(r + style.weight * 0.55);
+      ctx.shadowColor = "rgba(0,0,0,.5)";
+      ctx.shadowBlur = 1.3 * this.scale;
+      ctx.shadowOffsetY = 0.6 * this.scale;
+      ctx.fillStyle = css(style.edge);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      dot(r - style.weight * 0.55);
+      ctx.fillStyle = PAPER;
+      ctx.fill();
+      ctx.globalAlpha = alpha * ease(done - i);
+      ctx.fillStyle = css(style.tint(i / 2));
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   write(t, floor, opacity) {
     const { opening, plan, score, style } = this;
     this.tint = style.ink;
@@ -271,7 +335,7 @@ export class Stage {
       const ready = sung ? 1 : ease(1 - (line.start - t) / 0.32);
       this.show(i, line, score.artist(line.pass), {
         fill: current ? score.cue(t).tip : sung ? Infinity : -Infinity, until: edge,
-        alpha: alpha * mix(0.7, 1, ready) * opacity, time: current ? t : null,
+        alpha: alpha * mix(0.7, 1, ready) * opacity, time: current ? t : null, clock: t,
         floor: floor + plan.raised(i, t) * (style.size * 1.3 + 5),
       });
       if (edge < line.right) {
@@ -284,8 +348,30 @@ export class Stage {
   }
 
   /** Two still pictures, and an edge that travels between them. */
-  show(key, line, artist, { fill, alpha, until, floor, time }) {
-    if (alpha <= 0) return;
+  show(key, line, artist, o) {
+    if (o.alpha <= 0) return;
+    const held = (line.held ??= heldOf(line)).filter(h => o.clock !== undefined && h.rise(o.clock) > 0.001);
+    if (!held.length) return this.piece(key, line, artist, o);
+    // Cut the line around a held word, so that it can rise with the voice.
+    const { ctx } = this, put = (from, to, up) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(from, -20, to - from, 200);
+      ctx.clip();
+      this.piece(key, line, artist, { ...o, floor: o.floor + up });
+      ctx.restore();
+    };
+    let from = line.x - PAD;
+    for (const h of held) {
+      const before = line.words.findLast(w => w.right < h.left - 0.4), after = line.words.find(w => w.left > h.right + 0.4);
+      const a = before ? (before.right + h.left) / 2 : line.x - PAD, b = after ? (h.right + after.left) / 2 : line.right + PAD;
+      if (a > from) put(from, a, 0);
+      put(a, b, h.rise(o.clock) * 1.7 * this.style.size / 22);
+      from = b;
+    }
+    if (from < line.right + PAD) put(from, line.right + PAD, 0);
+  }
+  piece(key, line, artist, { fill, alpha, until, floor, time }) {
     const { ctx, scale, style } = this, made = this.lettering(key, line, artist);
     const { wide, tall } = made, seen = max(0, min(wide, until - line.x + PAD));
     if (seen <= 0) return;
@@ -313,6 +399,7 @@ export class Stage {
           ctx.globalAlpha = alpha;
         }
         const front = fill - line.x + PAD;
+        if (this.alone) return void (this.soft(made, front, put), ctx.restore());
         ctx.save();
         ctx.translate(left + front, bottom);
         ctx.beginPath();
@@ -329,6 +416,21 @@ export class Stage {
       }
     }
     ctx.restore();
+  }
+  /** Without a pencil, the color arrives with a soft edge. */
+  soft(made, front, put) {
+    const { scale } = this, pen = this.shine, long = this.style.size * 0.7, to = front + long / 2 * ease((front - PAD) / this.style.size);
+    pen.canvas.width = made.paint.width;
+    pen.canvas.height = made.paint.height;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.drawImage(made.paint, 0, 0);
+    pen.globalCompositeOperation = "destination-in";
+    const veil = pen.createLinearGradient((to - long) * scale, 0, to * scale, 0);
+    veil.addColorStop(0, "#000");
+    veil.addColorStop(1, "transparent");
+    pen.fillStyle = veil;
+    pen.fillRect(0, 0, made.paint.width, made.paint.height);
+    put(pen.canvas, 0, min(made.wide, to));
   }
   before(line, key, t) {
     if (key === "title") return this.opening.tip(max(line.start, t - 0.28));

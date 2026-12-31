@@ -396,6 +396,9 @@ export class Painter {
     }
     gl.viewport(0, 0, w, h);
     gl.enable(gl.SCISSOR_TEST);
+    // A bigger stage may have left something just outside this picture.
+    gl.scissor(0, 0, w + 2, h + 2);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.scissor(0, 0, w, h);
     const yaw = yawOf(p);
     gl.uniform1f(at.tall, h);

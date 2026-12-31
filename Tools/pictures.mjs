@@ -21,8 +21,8 @@ const save = (file, data) => {
 const drawn = { ready: "window.set" };
 await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) => {
   const set = { banner: "pictures/banner.webp", songs: "pictures/songs.webp", card: "page/card.jpg", still: "pictures/still.webp" };
-  for (const name of ["fast", "break", "pause"]) set[name] = `pictures/${name}.webp`;
-  if (!draft) for (const name of ["pencil", "brush", "held", "lettering"]) set[name] = `pictures/${name}.webp`;
+  for (const name of ["fast", "break", "pause", "doodless"]) set[name] = `pictures/${name}.webp`;
+  if (!draft) for (const name of ["pencil", "brush"]) set[name] = `pictures/${name}.webp`;
   for (const [name, file] of Object.entries(set)) if (wants(name)) save(`${target}/${file}`, await run(`return pictures.${name}()`));
   if (!draft && wants("disk")) {
     save("build/disk/large.png", await run("return pictures.disk()"));
@@ -33,7 +33,7 @@ await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) =
   }
   if (!draft && wants("buttons")) {
     await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
-    for (const name of ["download", "play"]) {
+    for (const name of ["download"]) {
       const { width, height } = await run(`document.body.style.background = "none"; document.documentElement.style.background = "none";
         document.body.innerHTML = '<div style="padding:4px;width:max-content">' + pictures.buttons.${name} + '</div>';
         await document.fonts.ready; const { width, height } = document.body.firstChild.getBoundingClientRect(); return { width, height };`);
