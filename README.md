@@ -4,17 +4,20 @@
   </a>
 </p>
 
-<p align="center">Play a song in Apple Music. A dachshund and a fox<br>draw the lyrics on your Dock, word by word.</p>
-
-<p align="center"><a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="230" alt="Download for Mac"></a></p>
-
-<p align="center">Free, for macOS 14 or later. Or <a href="https://leoii22.com/lyridoodle/">watch them on the page</a> first.</p>
+<p align="center">Play a song in Apple Music.<br>A dachshund and a fox take turns drawing every word as it’s sung.</p>
 
 <p align="center">
-  <a href="https://github.com/Leolty/lyridoodle/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/lyridoodle?sort=semver&label=release&style=flat-square&labelColor=1f2a3c&color=e0637f" alt="Latest release"></a>
+  <a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a>
+  <a href="https://leoii22.com/lyridoodle/"><img src="docs/pictures/demo.png" width="256" alt="Watch the demo"></a>
+</p>
+
+<p align="center">Free · macOS 14+ · Apple silicon &amp; Intel</p>
+
+<p align="center">
+  <a href="https://github.com/Leolty/lyridoodle/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/lyridoodle?sort=semver&label=release&style=flat-square&labelColor=1f2a3c&color=12616b" alt="Latest release"></a>
   <a href="https://github.com/Leolty/lyridoodle/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/lyridoodle/test.yml?branch=main&label=tests&style=flat-square&labelColor=1f2a3c" alt="Tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e0637f?style=flat-square&labelColor=1f2a3c" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c" alt="Built by Claude Opus 5.6 and GPT-6.3 Astra">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12616b?style=flat-square&labelColor=1f2a3c" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6_%2B_GPT--6.3_Astra-12616b?style=flat-square&labelColor=1f2a3c" alt="Built by Claude Opus 5.6 and GPT-6.3 Astra">
 </p>
 
 <p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>

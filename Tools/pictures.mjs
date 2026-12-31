@@ -33,7 +33,7 @@ await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) =
   }
   if (!draft && wants("buttons")) {
     await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
-    for (const name of ["download"]) {
+    for (const name of ["download", "demo"]) {
       const { width, height } = await run(`document.body.style.background = "none"; document.documentElement.style.background = "none";
         document.body.innerHTML = '<div style="padding:4px;width:max-content">' + pictures.buttons.${name} + '</div>';
         await document.fonts.ready; const { width, height } = document.body.firstChild.getBoundingClientRect(); return { width, height };`);

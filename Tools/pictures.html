@@ -138,6 +138,13 @@ const put = (ctx, { c, s, line }, x, y, room, high, most) => {
   ctx.drawImage(c, (line.x - 6) * s, c.height - (TILE.baseline + 46 + h / 2) * s, w * s, h * s, x, y, room, high);
 };
 
+const button = (icon, label, ink, bg) => `
+  <a style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;width:248px;height:54px;
+            font:600 19px system-ui;color:${ink};background:${bg};border:2px solid #12616b;border-radius:28px">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}
+  </a>`;
+
 window.pictures = {
   /** The top of the README. */
   async banner() {
@@ -264,7 +271,8 @@ window.pictures = {
     return { end: this.reel.reduce((sum, r) => sum + r.long, 0), data: await out(small, 1, "image/png") };
   },
   buttons: {
-    download: `<a style="display:block;font:600 20px/1.2 system-ui;color:#fff;background:#e8506a;border-radius:99px;padding:14px 26px">Download for Mac</a>`,
+    download: button('<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>', "Download for Mac", "#fff", "#12616b"),
+    demo: button('<circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7l7 5-7 5z"/>', "Watch the demo", "#105761", "#d6f7f4"),
   },
 };
 window.set = true;
