@@ -395,16 +395,19 @@ import AppKit
 
   @objc private func moved() {
     guard song != nil, prepared else { return }
-    if let stage, let dock = Dock.measure(), dock.same(as: stage.dock) { return }
-    build()
+    let measured = Dock.measure()
+    if let stage, let measured, measured.same(as: stage.dock) { return }
+    build(measured: measured, remeasure: true)
   }
 
-  private func build(seamless: Bool = false) {
+  private func build(seamless: Bool = false, measured: Dock? = nil, remeasure: Bool = false) {
     guard prepared, let song else { return }
     let prior = stage
-    let measured = Dock.measure()
-    shortDock = measured.map { $0.rect.width < 340 } ?? false
-    guard let dock = measured, !shortDock else {
+    // Never repeat the window-server search just because a cover arrived,
+    // lyrics improved or a different song took the same stage.
+    let location = remeasure ? measured : (prior?.dock ?? Dock.measure())
+    shortDock = location.map { $0.rect.width < 340 } ?? false
+    guard let dock = location, !shortDock else {
       // Hidden, on the side, or behind a full-screen app. Look again soon.
       stage = nil
       prior?.panel.orderOut(nil)
@@ -499,6 +502,16 @@ import AppKit
         return
       }
     }
+    // Asking AppKit about window positions can flush a pending layer
+    // transaction. Finish the hit tests before touching this frame's layers.
+    if time - checked > 2 {
+      checked = time
+      let dock = stage.dock
+      if pointer.y > dock.rect.maxY + dock.magnification + 20, !dock.stands {
+        build(measured: Dock.measure(), remeasure: true)
+        return
+      }
+    }
     stage.draw(t, pointer: pointer)
     run(stage.tempo.rawValue)
     if stage.plan == nil, voice != .unknown {
@@ -521,11 +534,6 @@ import AppKit
     if rehearsing, t > Rehearsal.length {
       begin(Rehearsal.track, at: 0, since: time)
       return
-    }
-    if time - checked > 2 {
-      checked = time
-      let dock = stage.dock
-      if pointer.y > dock.rect.maxY + dock.magnification + 20, !dock.stands { build() }
     }
   }
 }
