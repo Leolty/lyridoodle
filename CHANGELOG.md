@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- The names of the icons in the disk image are easy to read again.
+
 ## 1.1.0
 
 - Doodless: a switch in Settings and in the menu for only the words, without the two of them.

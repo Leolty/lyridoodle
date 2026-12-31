@@ -89,7 +89,10 @@ class Desk {
     ctx.translate(x, y);
     round(ctx, 0, 0, w, h, this.radius);
     ctx.clip();
-    if (!this.bare) air(ctx, this.song, 0, 0, w, h);
+    if (this.light) {
+      ctx.fillStyle = `color-mix(in oklab, ${this.song.paint[0]} 26%, #dfe2ea)`;
+      ctx.fillRect(0, 0, w, h);
+    } else if (!this.bare) air(ctx, this.song, 0, 0, w, h);
     round(ctx, inset, top, wide, dock, dock * .31);
     ctx.fillStyle = "rgba(255,255,255,.2)";
     ctx.fill();
@@ -213,10 +216,13 @@ window.pictures = {
   /** Behind the icons of the disk image. */
   async disk() {
     const ctx = paper(600, 400), rows = sing(["Drop me over there, will you?"], { from: 1, pace: .1 });
-    new Desk({ ...songs.kyoto, rows }, { w: 600, h: 400, zoom: 1, inset: 40, dock: 40 }).draw(ctx, 2.6);
+    const desk = new Desk({ ...songs.kyoto, rows }, { w: 600, h: 400, zoom: 1, inset: 40, dock: 40 });
+    // Finder writes the names of the icons in black.
+    desk.light = true;
+    desk.draw(ctx, 2.6);
     // One stroke from the app to the folder.
     ctx.lineCap = "round";
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = "#221c2e";
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(256, 164);
