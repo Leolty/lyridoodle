@@ -2,12 +2,14 @@
 
 ## 2.0.0
 
-- Choose Apple Music or Spotify for Mac in Settings. Your current player stays selected across launches.
+- Choose Apple Music or Spotify for Mac in Settings. Your current player stays selected across launches. Spotify support is experimental.
 - Compare timed versions in the menu bar and remember a choice on this Mac. Album and Spotify identifiers stay local.
 - Optionally check timed lyrics embedded in Music tracks when online matching fails.
 - Keep short pauses readable, soften the return trip with Reduce Motion, and fit Docks down to 340 points.
 - Automatic lettering uses six quieter typefaces. All twelve remain available for custom choices. Chinese and Japanese text keeps a consistent size across genre changes.
-- See the current automatic lettering and paint in Settings.
+- See the current automatic lettering and paint in Settings. Seeking during a timing upgrade now updates the lyric source shown in the menu.
+
+**First launch**  This build is ad hoc signed and has no Apple notarization. See the [installation steps](https://github.com/Leolty/lyridoodle#installing).
 
 ## 1.2.1
 

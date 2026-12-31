@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Lyridoodle
@@ -136,4 +137,67 @@ private actor DelayedProvider {
   #expect(score.passes.count == 2)
   #expect(plan.lines[1].drop == nil)
   #expect(plan.alpha(1, 4.95) > 0.85)
+}
+
+@Test @MainActor func offlineRecovery() async throws {
+  let provider = DelayedProvider()
+  let c = Conductor(find: { _, _, early in
+    await provider.save(early)
+    if await provider.callbacks.count == 1 { throw URLError(.notConnectedToInternet) }
+    return Rehearsal.sheet
+  }, prepareStage: false, retryDelay: .milliseconds(100))
+  defer { c.rest() }
+  c.receive(.track(Rehearsal.track, position: 6, playing: true, at: CACurrentMediaTime()))
+  try await provider.waitFor(1)
+  for _ in 0..<50 where c.status != .offline { try await Task.sleep(for: .milliseconds(1)) }
+  #expect(c.status == .offline)
+  try await provider.waitFor(2)
+  let expected = Conductor.Status.singing(source: "Rehearsal", detail: Rehearsal.sheet.timingDescription)
+  for _ in 0..<50 where c.status != expected { try await Task.sleep(for: .milliseconds(2)) }
+  #expect(c.status == expected)
+}
+
+// Requires a real, visible bottom Dock and a Metal device.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["LYRIDOODLE_DOCK_TEST"] == "1"))
+@MainActor func seekDuringUpgradeAndStop() async throws {
+  _ = NSApplication.shared
+  let provider = DelayedProvider()
+  let c = Conductor(find: { _, _, early in
+    await provider.save(early)
+    try await Task.sleep(for: .seconds(45))
+    return nil
+  })
+  defer { c.rest() }
+  c.delay = 0
+  c.style = Style(family: "Novel")
+  let track = Rehearsal.track
+  c.receive(.track(track, position: 6, playing: true, at: CACurrentMediaTime()))
+  try await provider.waitFor(1)
+  let reply = await provider.callbacks[0]
+  let early = Sheet(rows: Rehearsal.sheet.rows.map { row in
+    LyricRow(tokens: row.tokens, exact: false)
+  }, source: "First")
+  await reply(early)
+  for _ in 0..<500 {
+    if c.stage?.plan != nil { break }
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  let plan = try #require(c.stage?.plan)
+  #expect(c.isTicking)
+  let upgrade = Rehearsal.sheet
+  #expect(upgrade.takeover(from: plan, after: 10) != nil)
+  await reply(upgrade)
+  #expect(c.status == .singing(source: "First", detail: early.timingDescription))
+  c.receive(.track(track, position: 21, playing: true, at: CACurrentMediaTime()))
+  #expect(c.status == .singing(source: upgrade.source, detail: upgrade.timingDescription))
+  let panel = try #require(c.stage?.panel)
+  #expect(panel.isVisible)
+  c.receive(.stopped)
+  for _ in 0..<240 {
+    if c.stage == nil { break }
+    try await Task.sleep(for: .milliseconds(50))
+  }
+  #expect(c.stage == nil && !panel.isVisible && !c.isTicking)
+  await reply(early)
+  #expect(c.status == .waiting && c.song == nil)
 }

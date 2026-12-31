@@ -57,6 +57,8 @@ import AppKit
   let music = Music()
   private let find: Finder
   private let ticker = Ticker()
+  var isTicking: Bool { ticker.rate > 0 }
+  private let retryDelay: Duration
   private var painter: Painter?
   private(set) var stage: Stage?
   private var prepared = false
@@ -77,7 +79,8 @@ import AppKit
   private var checked = 0.0
   private var lastPointer: CGPoint?
 
-  init(find: Finder? = nil, prepareStage: Bool = true) {
+  init(find: Finder? = nil, prepareStage: Bool = true, retryDelay: Duration = .seconds(25)) {
+    self.retryDelay = retryDelay
     self.find = find ?? { try await Lookup.shared.resolve($0, extra: $1, early: $2) }
     music.update = { [weak self] in self?.receive($0) }
     ticker.tick = { [weak self] in self?.frame($0) }
@@ -275,6 +278,7 @@ import AppKit
       pending = nil
       sheet = next.sheet
       turn = nil
+      statusOfSheet()
     }
     began = t < 1.5 ? t : nil
     joined = nil
@@ -312,7 +316,7 @@ import AppKit
         }
         guard !Task.isCancelled, self.lookupID == id else { return }
         self.nothing(.offline)
-        try? await Task.sleep(for: .seconds(25))
+        try? await Task.sleep(for: self.retryDelay)
         guard !Task.isCancelled, self.song == track, self.sheet == nil else { return }
         self.read(track)
       }

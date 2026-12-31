@@ -50,6 +50,8 @@ The page in [`docs`](docs) has no build step and no libraries. `page/animals.js`
 
 ### Local release checks
 
+On a Mac with Metal and a visible bottom Dock, run `LYRIDOODLE_DOCK_TEST=1 scripts/test.sh` to include a silent on-screen test. It checks seeking while a timing upgrade is pending, then verifies that the overlay and display ticker stop.
+
 - Run `scripts/test.sh` and `scripts/build.sh --dist`. For a notarized image, set `SIGN_IDENTITY` to your Developer ID Application signing identity and `NOTARY_PROFILE` to a saved notarytool keychain profile before building. Keep credentials out of the repository. The default CI build still signs ad hoc.
 - Install the DMG on a clean Mac, then upgrade a previous installation. Check Automation denial and recovery for each player, login launch, switching while both players run, and paused and stopped playback.
 - Check macOS 14 and the current system, Intel and Apple silicon, standard and Retina displays. Move the Dock between displays, change magnification and enter a full-screen Space. Try widths near 340 and 380 points.
