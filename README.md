@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://leoii22.com/lyridoodle/">
-    <img src="https://github.com/Leolty/lyridoodle/raw/pictures/banner.webp" width="880" alt="Lyrics, drawn on your Dock. Still Standing by Phoebe Bridgers is playing, and a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw it above the Dock, one line each.">
+    <img src="docs/pictures/banner.webp" width="880" alt="Lyrics, drawn on your Dock. Still Standing by Phoebe Bridgers is playing, and a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw it above the Dock, one line each.">
   </a>
 </p>
 
@@ -19,7 +19,7 @@
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c&logo=claude&logoColor=white" alt="Built by Claude Code and GPT-6.3 Astra"></a>
 </p>
 
-<p align="center"><img src="https://github.com/Leolty/lyridoodle/raw/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
+<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
 
 <table>
   <tr>
@@ -32,8 +32,8 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="https://github.com/Leolty/lyridoodle/raw/pictures/clear.webp" width="400" alt="Kyoto by Phoebe Bridgers. The words fade where the pointer is."><br><b>There’s no window</b><br>clicks go through, words fade at the pointer</td>
-    <td align="center" width="50%"><img src="https://github.com/Leolty/lyridoodle/raw/pictures/doodless.webp" width="400" alt="The Louvre by Lorde. A line in the middle of the Dock, without the animals."><br><b>Or go Doodless</b><br>only the words, when you’d like it quiet</td>
+    <td align="center" width="50%"><img src="docs/pictures/clear.webp" width="400" alt="Kyoto by Phoebe Bridgers. The words fade where the pointer is."><br><b>There’s no window</b><br>clicks go through, words fade at the pointer</td>
+    <td align="center" width="50%"><img src="docs/pictures/doodless.webp" width="400" alt="The Louvre by Lorde. A line in the middle of the Dock, without the animals."><br><b>Or go Doodless</b><br>only the words, when you’d like it quiet</td>
   </tr>
 </table>
 
@@ -50,7 +50,7 @@ No player, no playlist and no dark box behind the text. When your Dock icons gro
 
 Ten songs I love, on my Dock:
 
-<p align="center"><img src="https://github.com/Leolty/lyridoodle/raw/pictures/songs.webp" width="860" alt="Ten songs with their covers and a line of each: Still Standing and Kyoto by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, cowboy like me and Holy Ground by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
+<p align="center"><img src="docs/pictures/songs.webp" width="860" alt="Ten songs with their covers and a line of each: Still Standing and Kyoto by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, cowboy like me and Holy Ground by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
 
 ## Make it yours
 
