@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Doodless: a switch in Settings and in the menu for only the words, without the two of them.
+- A held word rises a little while it lasts, and three small dots count down a long break.
+- The colors are much closer to the album cover.
+- A version with a guest no longer gets the words of the version without, and the guest is named only once in the opening.
+
 ## 1.0.1
 
 - Whoever has finished no longer sits where the last line is being written.
