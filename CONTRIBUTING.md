@@ -41,7 +41,7 @@ Everything on the Dock is worked out from one number, the time in the song. Noth
 
 The page in [`docs`](docs) has no build step and no libraries. `page/animals.js` and `page/song.js` are the same animals and the same plan again in JavaScript. If you change `Puppet`, `Trip` or `Plan`, change them there, too. If you change a shape or the fur, run `python3 Tools/shader.py`, which translates the shader.
 
-`node Tools/pictures.mjs` draws the pictures of the README and the page, and `node Tools/icon.mjs` draws the icon. They need Node 22, Google Chrome and Python with Pillow. The animated README images also use `img2webp` from libwebp (`brew install webp`).
+`node Tools/pictures.mjs` draws the pictures of the README and the page, and `node Tools/icon.mjs` draws the icon. They need Node 22, Google Chrome and Python with Pillow. The animated README demo also uses `img2webp` from libwebp (`brew install webp`).
 
 ## Releasing
 

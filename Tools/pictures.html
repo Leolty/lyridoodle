@@ -6,7 +6,7 @@
 <style>body { background: none; } </style>
 <body>
 <script type="module">
-import { DOG, FOX, Painter, pose, nib, TILE } from "/docs/page/animals.js";
+import { DOG, FOX, Painter, pose, TILE } from "/docs/page/animals.js";
 import { estimate } from "/docs/page/song.js";
 import { Stage, channels } from "/docs/page/stage.js";
 
@@ -138,69 +138,7 @@ const put = (ctx, { c, s, line }, x, y, room, high, most) => {
   ctx.drawImage(c, (line.x - 6) * s, c.height - (TILE.baseline + 46 + h / 2) * s, w * s, h * s, x, y, room, high);
 };
 
-const button = (icon, label, ink, bg) => `
-  <a style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;width:248px;height:54px;
-            font:600 19px system-ui;color:${ink};background:${bg};border:2px solid #12616b;border-radius:28px">
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}
-  </a>`;
-
 window.pictures = {
-  /** The animals hold the last note of the name, then glance up. */
-  async wordmark(count, i) {
-    const w = 880, h = 354, floor = 272, scale = 3.05;
-    const ctx = this.logo ??= paper(w, h);
-    const t = i / count.rate;
-    const pulse = (start, duration) => Math.sin(Math.PI * Math.min(1, Math.max(0, (t - start) / duration))) ** 2;
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    round(ctx, 0, 0, w, h, 20);
-    ctx.clip();
-    ctx.fillStyle = "#13213c";
-    ctx.fillRect(0, 0, w, h);
-    for (const [x, y, size, color] of [[0, 330, 670, "#007b7d"], [890, 300, 605, "#9d4365"], [420, 415, 480, "#50539b"]]) {
-      const wash = ctx.createRadialGradient(x, y, 0, x, y, size);
-      wash.addColorStop(0, color);
-      wash.addColorStop(1, color + "00");
-      ctx.fillStyle = wash;
-      ctx.fillRect(0, 0, w, h);
-    }
-    const name = "Lyridoodle", y = floor - scale * 40 + 2;
-    ctx.font = "134px butter";
-    ctx.letterSpacing = "-3px";
-    const left = (w - ctx.measureText(name).width) / 2;
-    const paint = ctx.createLinearGradient(left, 0, w - left, 0);
-    ["#7ef2ee", "#b5f7ff", "#fff6df", "#ffc5b7", "#ff91b2"].forEach((color, n) => paint.addColorStop(n / 4, color));
-    ctx.shadowColor = "#0b162a65";
-    ctx.shadowBlur = 13;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = paint;
-    ctx.fillText(name, left, y);
-    ctx.shadowColor = "transparent";
-    const center = n => left + ctx.measureText(name.slice(0, n)).width + ctx.measureText(name[n]).width / 2;
-    const dock = 62, width = 756, x = (w - width) / 2;
-    round(ctx, x, floor, width, dock, 19);
-    ctx.fillStyle = "#ffffff3b";
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff5c";
-    ctx.stroke();
-    const apps = APPS.filter(app => !["facetime", "mail"].includes(app));
-    apps.forEach((app, n) => ctx.drawImage(icons[app], x + 7 + (width - 64) * n / (apps.length - 1), floor + 6, 50, 50));
-    for (const [artist, tint, point] of [[DOG,"#80f2f6",center(4)], [FOX,"#ff91b2",center(7)]]) {
-      const dog = artist === DOG;
-      const at = point - scale * nib(artist);
-      const look = dog ? pulse(1.1, 2.4) : pulse(3, 2.5);
-      const p = pose({
-        artist, clock: t, travel: 11, stride: 0, writing: 1 - look,
-        attention: look, glance: look, paw: dog ? pulse(1.85, .8) : pulse(3.8, .9),
-      });
-      const made = painter.draw(p, scale * RATIO, channels(tint).map(c => c / 255), true);
-      ctx.drawImage(made.from, made.x, made.y, made.w, made.h,
-        at - TILE.width * scale / 2, floor + (TILE.baseline - TILE.height) * scale, made.w / RATIO, made.h / RATIO);
-    }
-    ctx.restore();
-    return { end: 6.8, data: await out(ctx.canvas, 1, "image/png") };
-  },
   /** The top of the README. */
   async banner() {
     const ctx = paper(1200, 600), [song, t] = first();
@@ -326,8 +264,7 @@ window.pictures = {
     return { end: this.reel.reduce((sum, r) => sum + r.long, 0), data: await out(small, 1, "image/png") };
   },
   buttons: {
-    download: button('<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>', "Download for Mac", "#fff", "#12616b"),
-    demo: button('<circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7l7 5-7 5z"/>', "Watch the demo", "#105761", "#d6f7f4"),
+    download: `<a style="display:block;font:600 20px/1.2 system-ui;color:#fff;background:#e8506a;border-radius:99px;padding:14px 26px">Download for Mac</a>`,
   },
 };
 window.set = true;

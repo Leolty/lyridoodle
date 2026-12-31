@@ -1,37 +1,28 @@
 <p align="center">
   <a href="https://leoii22.com/lyridoodle/">
-    <img src="docs/pictures/wordmark.webp" width="880" alt="Lyridoodle. A dachshund and a fox stand on the Dock, touching the two d’s with a pencil nose and a paintbrush tail.">
+    <img src="docs/pictures/banner.webp" width="880" alt="Lyridoodle. Lyrics, drawn on your Dock. Still Standing by Phoebe Bridgers is playing, and a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw it above the Dock, one line each.">
   </a>
 </p>
 
-<h3 align="center">Lyrics, drawn on your Dock.</h3>
+<p align="center">Play a song in Apple Music. A dachshund and a fox come out on your Dock<br>and draw every word as it’s sung.</p>
 
-<p align="center">A dachshund and a fox take turns drawing<br>each word as it’s sung in Apple Music.</p>
+<p align="center"><a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="230" alt="Download for Mac"></a></p>
 
-<p align="center">
-  <a href="https://github.com/Leolty/lyridoodle/releases/latest/download/Lyridoodle.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a>
-  <a href="https://leoii22.com/lyridoodle/"><img src="docs/pictures/demo.png" width="256" alt="Watch the demo"></a>
-</p>
-
-<p align="center">Free for macOS 14+ · Apple silicon and Intel<br>Try it in your browser. Nothing to install.</p>
+<p align="center">Free, for macOS 14 or later. Or <a href="https://leoii22.com/lyridoodle/">watch them on the page</a> first.</p>
 
 <p align="center">
-  <a href="https://github.com/Leolty/lyridoodle/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/lyridoodle?sort=semver&label=release&style=flat-square&labelColor=15273d&color=84e8df" alt="Latest release"></a>
-  <a href="https://github.com/Leolty/lyridoodle/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/lyridoodle/test.yml?branch=main&label=tests&style=flat-square&labelColor=15273d" alt="Tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-84e8df?style=flat-square&labelColor=15273d" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6_%2B_GPT--6.3_Astra-84e8df?style=flat-square&labelColor=15273d" alt="Built by Claude Opus 5.6 and GPT-6.3 Astra">
+  <a href="https://github.com/Leolty/lyridoodle/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/lyridoodle?sort=semver&label=release&style=flat-square&labelColor=1f2a3c&color=e0637f" alt="Latest release"></a>
+  <a href="https://github.com/Leolty/lyridoodle/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/lyridoodle/test.yml?branch=main&label=tests&style=flat-square&labelColor=1f2a3c" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e0637f?style=flat-square&labelColor=1f2a3c" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c" alt="Built by Claude Opus 5.6 and GPT-6.3 Astra">
 </p>
 
-## Taking turns
-
-The dachshund writes the song title with his nose. When he runs out of room on the right, the fox is waiting on the left. As she paints the next line, he trots back and erases the last one.
-
-<p align="center"><img src="docs/pictures/film.webp" width="880" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
+<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. First the dachshund writes the title and erases it. Then the two take turns, one line each. Whoever has finished clears the line away."></p>
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="400" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and erases with his tail</td>
-    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="400" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and sweeps the words away</td>
+    <td align="center" width="50%"><img src="docs/pictures/pencil.webp" width="400" alt="A small brown dachshund, long as a pencil, with a sharpened tip on his nose and a pink eraser on his tail"><br><b>He writes with his nose</b><br>and corrects with his tail</td>
+    <td align="center" width="50%"><img src="docs/pictures/brush.webp" width="400" alt="A small orange fox whose tail is a paintbrush with wet pink paint on it"><br><b>She paints with her tail</b><br>and dusts the words away with it</td>
   </tr>
 </table>
 
@@ -55,11 +46,9 @@ No player, no playlist and no dark box behind the text. When your Dock icons gro
 - **A pause** stops them in the middle of a letter, and they look up at you.
 - **A line is never cut** and never scrolls. Only one that’s longer than your whole Dock goes over two rows.
 
-## Ten songs on my Dock
+Ten songs I love, on my Dock:
 
-The lettering follows the genre. The paint comes from the album cover when Music has one.
-
-<p align="center"><img src="docs/pictures/songs.webp" width="880" alt="Ten songs with their covers and a line of each: Still Standing and Kyoto by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, cowboy like me and Holy Ground by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
+<p align="center"><img src="docs/pictures/songs.webp" width="860" alt="Ten songs with their covers and a line of each: Still Standing and Kyoto by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, cowboy like me and Holy Ground by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
 
 ## Make it yours
 
