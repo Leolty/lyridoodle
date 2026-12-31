@@ -196,7 +196,7 @@ struct Score {
       ceil(CTLineGetTypographicBounds(shape(s), nil, nil, nil))
     }
     let limit = width - Self.margin
-    let sections = Self.split(sheet.rows, room: alone ? width - 2 * Self.margin : limit - Self.inset, measure: measure)
+    let sections = Self.split(sheet.rows.map(\.typeset), room: alone ? width - 2 * Self.margin : limit - Self.inset, measure: measure)
     let widths = sections.map { measure($0.text) }
     let home = centered
       ? max(alone ? Self.margin : Self.inset, floor((width - (widths.max() ?? 0)) / 2)) : Self.inset

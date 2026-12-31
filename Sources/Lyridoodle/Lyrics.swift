@@ -117,6 +117,18 @@ struct LyricRow: Codable, Sendable {
   var end: Double { tokens.last!.end }
   var text: String { tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces) }
 }
+extension LyricRow {
+  /// Ready to be drawn.
+  var typeset: LyricRow {
+    var row = self
+    for i in row.tokens.indices { row.tokens[i].text = row.tokens[i].text.typeset }
+    return row
+  }
+}
+extension String {
+  /// Lyrics are typed with straight apostrophes. In large letters they look like a mistake.
+  var typeset: String { replacingOccurrences(of: "'", with: "’") }
+}
 struct Sheet: Codable, Sendable {
   let rows: [LyricRow]
   let source: String

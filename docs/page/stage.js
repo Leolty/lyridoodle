@@ -1,7 +1,7 @@
 // One song on a Dock: the words, the paint and the two animals, on a canvas.
 // Everything is measured in points, like in the app. See Stage and Lettering.
 import { DOG, FOX, TILE, ease, mix, partner, puppet, unit } from "./animals.js";
-import { heldOf, makeOpening, makePlan, makeScore, pause, restAt, solo } from "./song.js";
+import { heldOf, makeOpening, makePlan, makeScore, pause, restAt, solo, typeset } from "./song.js";
 
 const { min, max, abs, sin, PI, ceil } = Math;
 
@@ -143,6 +143,7 @@ const headline = ({ title, artist = "" }) => title.replace(/\s*[([]?\b(?:feat\.?
 function fit(text, font, room, pen) {
   pen.font = font;
   const width = s => pen.measureText(s).width;
+  text = typeset(text);
   if (width(text) <= room) return text;
   const words = text.split(" ");
   while (words.length > 2) {

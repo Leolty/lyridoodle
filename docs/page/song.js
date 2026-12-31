@@ -96,11 +96,14 @@ function split(rows, room, measure) {
   return sections;
 }
 
+/** Lyrics are typed with straight apostrophes. In large letters they look like a mistake. */
+export const typeset = text => text.replaceAll("'", "’");
+
 /** The whole song, laid out along the Dock. `measure` gives the width of a text. */
 export function makeScore(width, rows, measure, { centered = false, alone = false, first = DOG } = {}) {
   centered ||= alone;
   const limit = width - MARGIN;
-  const sections = split(rows, alone ? width - 2 * MARGIN : limit - INSET, measure);
+  const sections = split(rows.map(row => ({ ...row, tokens: row.tokens.map(t => ({ ...t, text: typeset(t.text) })) })), alone ? width - 2 * MARGIN : limit - INSET, measure);
   const widths = sections.map(row => ceil(measure(textOf(row))));
   const home = centered ? max(alone ? MARGIN : INSET, floor((width - max(0, ...widths)) / 2)) : INSET;
   const lines = [];

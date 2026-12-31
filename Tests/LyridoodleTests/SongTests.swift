@@ -77,6 +77,14 @@ private func opening(_ title: String, first: Double?, known: Double = 0.4, width
 
 // MARK: Rows
 
+@Test @MainActor func apostrophesAreCurly() {
+  let tokens = Timings.estimate("Don't say it's over", from: 1, to: 4)
+  let sheet = Sheet(rows: [LyricRow(tokens: tokens, exact: false)], source: "Test")
+  #expect(Score(width: 900, sheet: sheet).lines[0].text == "Don’t say it’s over")
+  #expect(sheet.rows[0].text == "Don't say it's over")
+  #expect(Credit.fit("Destiny's Child", .systemFont(ofSize: 14), 400) == "Destiny’s Child")
+}
+
 @Test func creditKeepsItsCorner() {
   let corner = Score.Corner(width: 220, until: 5.5)
   let score = Score(width: 1200, sheet: Shape.instant.sheet, corner: corner)

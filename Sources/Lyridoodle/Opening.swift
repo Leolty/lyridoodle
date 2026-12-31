@@ -126,6 +126,7 @@ struct Opening {
   /// Cut a long name short, at a word if possible.
   static func fit(_ text: String, _ font: NSFont, _ room: Double) -> String {
     func width(_ s: String) -> Double { (s as NSString).size(withAttributes: [.font: font]).width }
+    let text = text.typeset
     guard width(text) > room else { return text }
     var words = text.split(separator: " ").map(String.init)
     while words.count > 2 {
