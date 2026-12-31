@@ -133,7 +133,7 @@ The [project page](https://leoii22.com/lyridoodle/) runs the same animals, with 
 
 ## Credits
 
-Designed and written by Claude Opus 5.6 and GPT-6.3 Astra, directed by [Leolty](https://github.com/Leolty).
+Designed and written by [Claude Opus 5.6](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6) and [GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/), directed by [Leolty](https://github.com/Leolty).
 
 The lyrics come from the people behind [LRCLIB](https://lrclib.net) and [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), who time songs by hand for everybody else. The typefaces that don’t come with macOS are under the [SIL Open Font License](App/Fonts/OFL.txt).
 
