@@ -137,7 +137,7 @@ const put = (ctx, { c, s, line }, x, y, room, high, most) => {
 window.pictures = {
   /** The top of the README. */
   async banner() {
-    const ctx = paper(1200, 600), [song, t] = scene(songs.kyoto, 2, .72);
+    const ctx = paper(1200, 600), [song, t] = scene(songs.still, 0, .72);
     new Desk(song, { w: 1200, h: 600, zoom: 1.18, inset: 70, dock: 66, radius: 20 }).draw(ctx, t);
     round(ctx, 0, 0, 1200, 600, 20);
     ctx.clip();
@@ -151,7 +151,7 @@ window.pictures = {
   },
   /** What a shared link shows. */
   async card() {
-    const ctx = paper(600, 315), [song, t] = scene(songs.kyoto, 2, .72);
+    const ctx = paper(600, 315), [song, t] = scene(songs.still, 0, .72);
     new Desk(song, { w: 600, h: 315, zoom: .68, inset: 24, dock: 36 }).draw(ctx, t);
     headline(ctx, ["Lyrics, drawn", "on your Dock."], 36, 98, 38);
     shelf(ctx, song, 344, 32, 134, 10);
@@ -159,7 +159,7 @@ window.pictures = {
   },
   /** The Dock of the page where WebGL is missing. */
   async still() {
-    const ctx = paper(1440, 290), [song, t] = scene(songs.kyoto, 2, .72);
+    const ctx = paper(1440, 290), [song, t] = scene(songs.still, 0, .72);
     const desk = new Desk(song, { w: 1440, h: 290, inset: 178, dock: 74, zoom: 1.26 });
     desk.bare = true;
     desk.draw(ctx, t);
@@ -236,7 +236,7 @@ window.pictures = {
   },
   /** Three songs, one after the other, frame by frame. */
   async film(count, i) {
-    const w = 1040, h = 270, list = [["kyoto", 4], ["romantic", 5], ["louvre", 4]];
+    const w = 1040, h = 270, list = [["still", 3], ["romantic", 5], ["kyoto", 4]];
     this.reel ??= list.map(([id, lines]) => {
       const song = { ...songs[id], rows: songs[id].rows.slice(0, lines) };
       return { song, long: songs[id].lines[lines - 1][1] + 2.6, desk: new Desk(song, { w, h, zoom: 1.08, inset: 16, dock: 62, title: true }) };

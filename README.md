@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://leoii22.com/lyridoodle/">
-    <img src="docs/pictures/banner.webp" width="880" alt="Lyrics, drawn on your Dock. Kyoto by Phoebe Bridgers is playing, and a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw it above the Dock, one line each.">
+    <img src="docs/pictures/banner.webp" width="880" alt="Lyrics, drawn on your Dock. Still Standing by Phoebe Bridgers is playing, and a fox with a paintbrush for a tail and a dachshund with a pencil for a nose draw it above the Dock, one line each.">
   </a>
 </p>
 
@@ -19,7 +19,7 @@
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%2B_GPT--6.3_Astra-e0637f?style=flat-square&labelColor=1f2a3c&logo=claude&logoColor=white" alt="Built by Claude Code and GPT-6.3 Astra"></a>
 </p>
 
-<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Kyoto, Everything is romantic and The Louvre. The dachshund writes the title and erases it, and then the two take turns, one line each. Whoever has finished clears the line away."></p>
+<p align="center"><img src="docs/pictures/film.webp" width="860" alt="Three songs on the Dock, one after the other: Still Standing, Everything is romantic and Kyoto. The dachshund writes the title and erases it, and then the two take turns, one line each. Whoever has finished clears the line away."></p>
 
 <table>
   <tr>
@@ -49,7 +49,7 @@ There’s no player, no playlist and no dark box behind the text. Only the words
 
 Ten songs I love, on my Dock:
 
-<p align="center"><img src="docs/pictures/songs.webp" width="860" alt="Ten songs with their covers and a line of each: Kyoto and Still Standing by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, Holy Ground and cowboy like me by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
+<p align="center"><img src="docs/pictures/songs.webp" width="860" alt="Ten songs with their covers and a line of each: Still Standing and Kyoto by Phoebe Bridgers, Everything is romantic by Charli xcx and Caroline Polachek, The Subway by Chappell Roan, Venice Bitch by Lana Del Rey, The Louvre by Lorde, cowboy like me and Holy Ground by Taylor Swift, Tonight by PinkPantheress, and Welcome to My Island by Caroline Polachek"></p>
 
 ## Make it yours
 
