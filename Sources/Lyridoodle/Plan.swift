@@ -164,6 +164,27 @@ struct Plan {
 
   // MARK: Silence
 
+  /// Three dots keep the place of the next line during a long break.
+  struct Rest {
+    let since, until, x: Double
+  }
+  func rest(_ t: Double) -> Rest? {
+    let i = score.index(at: t)
+    let next: Int, since: Double
+    if let first = score.lines.first, t < first.start {
+      guard let opening else { return nil }
+      (next, since) = (0, opening.clear + 0.6)
+    } else {
+      guard i + 1 < score.lines.count, score.lines[i + 1].start - score.lines[i].end >= Score.interval
+      else { return nil }
+      let gone = lines[i].gone
+      (next, since) = (i + 1, (gone.isFinite ? gone : score.lines[i].end + 2) + 0.6)
+    }
+    let until = lines[next].appear
+    guard until - since > 4, t >= since, t < until else { return nil }
+    return Rest(since: since, until: until, x: score.lines[next].x)
+  }
+
   /// The part without singing around this moment, if it is long enough to sit down.
   func hush(_ t: Double) -> (since: Double, until: Double)? {
     guard let first = score.lines.first else { return nil }

@@ -164,6 +164,14 @@ struct SettingsView: View {
 
   private var details: some View {
     Section {
+      Toggle(
+        isOn: Binding(
+          get: { wardrobe.style.doodless == true },
+          set: { wardrobe.style.doodless = $0 ? true : nil })
+      ) {
+        Text("Doodless")
+        Text("Only the words. The two of them get the day off.")
+      }
       LabeledContent {
         HStack(spacing: 8) {
           Slider(

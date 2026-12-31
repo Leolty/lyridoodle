@@ -116,6 +116,35 @@ struct Line {
   }
 }
 
+/// A word that is sung for a long time. It rises a little with the voice, and
+/// comes down with it. Only where the time of the word is known.
+struct Held {
+  let left, right, start, end: Double
+  static let long = 1.0, height = 1.7
+
+  func rise(at t: Double) -> Double {
+    let up = ease((t - start - 0.2) / min(1.1, (end - start) * 0.6))
+    return up * (1 - ease((t - end) / 0.5)) * ease((end - start - 0.7) / 0.8)
+  }
+}
+extension Line {
+  var held: [Held] {
+    guard exact else { return [] }
+    var found = [Held]()
+    var from = 0
+    for i in words.indices where i + 1 == words.count || words[i + 1].left - words[i].right > 0.5 {
+      defer { from = i + 1 }
+      // A word can come in syllables. All of it moves, or it would break.
+      let parts = words[from...i]
+      guard parts.count < 7, let note = parts.max(by: { $0.end - $0.start < $1.end - $1.start }),
+        note.end - note.start >= Held.long
+      else { continue }
+      found.append(Held(left: parts.first!.left, right: words[i].right, start: note.start, end: note.end))
+    }
+    return found
+  }
+}
+
 /// Where the pen is at one moment.
 struct Cue {
   let index: Int
@@ -149,14 +178,16 @@ struct Score {
 
   /// - Parameters:
   ///   - centered: One line to a row, in the middle. For the preview in Settings.
+  ///   - alone: Nobody writes. Every line has the middle of the Dock for itself.
   ///   - turn: A row starts here, with this animal, so better timing can
   ///     take over in the middle of a song without moving anybody.
   init(
-    width: Double, sheet: Sheet, style: Style = Style(), centered: Bool = false,
+    width: Double, sheet: Sheet, style: Style = Style(), centered: Bool = false, alone: Bool = false,
     corner: Corner? = nil, turn: (at: Double, artist: Artist)? = nil
   ) {
     let face = style.font
     font = face
+    let centered = centered || alone
     self.centered = centered
     func shape(_ s: String) -> CTLine {
       CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: face]))
@@ -165,9 +196,10 @@ struct Score {
       ceil(CTLineGetTypographicBounds(shape(s), nil, nil, nil))
     }
     let limit = width - Self.margin
-    let sections = Self.split(sheet.rows, room: limit - Self.inset, measure: measure)
+    let sections = Self.split(sheet.rows, room: alone ? width - 2 * Self.margin : limit - Self.inset, measure: measure)
     let widths = sections.map { measure($0.text) }
-    let home = centered ? max(Self.inset, floor((width - (widths.max() ?? 0)) / 2)) : Self.inset
+    let home = centered
+      ? max(alone ? Self.margin : Self.inset, floor((width - (widths.max() ?? 0)) / 2)) : Self.inset
     self.home = home
 
     var result = [Line]()
@@ -190,6 +222,7 @@ struct Score {
         x = home
       }
       if turning { turned = pass }
+      if alone { x = floor((width - w) / 2) }
       if x + w > edge(shown) { fits = false }
       let next = i + 1 < sections.count ? sections[i + 1].start : row.end
       let gutter = row.exact ? mix(13, 32, ease((next - row.end) / 0.18)) : 32
@@ -198,7 +231,7 @@ struct Score {
         && x + w + gutter + widths[i + 1] <= edge(row.start)
       // Keep room on the left for the next line before this one is ever
       // shown, by moving this one to the right while there is space.
-      if !linked, x > home, i + 1 < sections.count {
+      if !linked, !alone, x > home, i + 1 < sections.count {
         let clear = home + widths[i + 1] + 16
         if clear + w <= edge(shown) { x = max(x, clear) }
       }
@@ -313,6 +346,18 @@ struct Score {
       }
     }
     return sections
+  }
+
+  /// When a line has the Dock to itself, if nobody writes.
+  func solo(_ i: Int) -> (enter: Double, rise: Double, leave: Double) {
+    func enter(_ i: Int) -> Double {
+      guard i > 0 else { return lines[0].start - 1 }
+      let gap = lines[i].start - lines[i - 1].end
+      return lines[i].start - min(1, max(0.1, gap * 0.45))
+    }
+    let from = enter(i)
+    let next = i + 1 < lines.count ? enter(i + 1) : .infinity
+    return (from, min(0.3, max(0.14, (lines[i].start - from) * 0.9)), min(next, lines[i].end + 1.6))
   }
 
   func artist(_ pass: Int) -> Artist { pass.isMultiple(of: 2) ? first : first.partner }

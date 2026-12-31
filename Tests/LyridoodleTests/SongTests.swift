@@ -167,3 +167,26 @@ private func opening(_ title: String, first: Double?, known: Double = 0.4, width
     #expect(abs(plan.pose(.pencil, end).center - plan.pose(.brush, end).center) > 40)
   }
 }
+
+/// A held word rises a little and comes down again. Nothing else moves.
+@Test func aHeldWord() throws {
+  let rows = Phrase.rows([Phrase("Hold the light above", [0.4, 0.3, 2.6, 0.5])], from: 2)
+  let line = Score(width: 900, sheet: Sheet(rows: rows, source: "")).lines[0]
+  let held = try #require(line.held.first)
+  #expect(line.held.count == 1 && held.left == line.words[2].left)
+  #expect(held.rise(at: held.start) == 0 && held.rise(at: held.end + 0.6) == 0)
+  #expect(held.rise(at: held.end - 0.4) > 0.9)
+  let guessed = Score(
+    width: 900, sheet: Sheet(rows: [LyricRow(tokens: rows[0].tokens, exact: false)], source: ""))
+  #expect(guessed.lines[0].held.isEmpty, "never without the time of the word")
+}
+
+@Test func aLongBreak() throws {
+  let rows = Phrase.rows([Phrase("One more", [0.5, 0.8])], from: 1) + Phrase.rows([Phrase("and again", [0.5, 0.8])], from: 24)
+  let plan = Plan(Score(width: 900, sheet: Sheet(rows: rows, source: "")), width: 900)
+  let rest = try #require(plan.rest(12))
+  #expect(rest.since > plan.lines[0].gone && rest.until <= plan.lines[1].appear)
+  #expect(plan.rest(2.4) == nil && plan.rest(23.9) == nil)
+  let short = Phrase.rows([Phrase("One more", [0.5, 0.8])], from: 1) + Phrase.rows([Phrase("and again", [0.5, 0.8])], from: 8)
+  #expect(Plan(Score(width: 900, sheet: Sheet(rows: short, source: "")), width: 900).rest(5) == nil)
+}

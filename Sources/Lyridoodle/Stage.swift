@@ -32,6 +32,8 @@ final class Stage {
   private let touch: Touch
   private let flecks = Flecks()
   private let bubble = Dream()
+  private let dots: Dots
+  private let alone: Bool
   private let credit: Credit?
   private var captions = [Int: Lettering](), ordered = Set<Int>()
 
@@ -57,11 +59,13 @@ final class Stage {
     let width = dock.rect.width
     painter = try renderer ?? Painter(scale: scale)
     touch = Touch(in: root, style: style, scale: scale)
+    dots = Dots(style, scale: scale)
+    alone = style.doodless == true
     side = max(0, min(40, dock.rect.minX - dock.screen.frame.minX, dock.screen.frame.maxX - dock.rect.maxX))
 
     var billing: Opening.Billing?
     if let track {
-      let title = Credit.line(track.title, style: style, width: width, from: began ?? 0)
+      let title = Credit.line(track.headline, style: style, width: width, from: began ?? 0)
       if let began {
         billing = Opening.plan(title: title, began: began, voice: voice, room: width)
       } else if let joined {
@@ -78,7 +82,7 @@ final class Stage {
         corner = .init(width: credit.cornerWidth, until: since + Opening.corner)
       }
       let score = Score(
-        width: width, sheet: sheet, style: style, centered: centered, corner: corner, turn: turn)
+        width: width, sheet: sheet, style: style, centered: centered, alone: alone, corner: corner, turn: turn)
       self.score = score
       if case .stage(let opening) = billing {
         plan = Plan(score, width: width, opening: opening)
@@ -96,6 +100,7 @@ final class Stage {
     root.position.x = side
     words.frame = root.bounds
     if let credit { words.addSublayer(credit.layer) }
+    words.addSublayer(dots.layer)
     root.insertSublayer(words, at: 0)
     for who in [Artist.brush, .pencil] {
       let actor = actors[who]!
@@ -262,7 +267,9 @@ final class Stage {
 
     var poses = [Pose]()
     var singer: Artist?
-    if let plan {
+    if alone {
+      // The Dock is all theirs: the words'.
+    } else if let plan {
       singer = plan.score.artist(plan.score.lines[plan.score.index(at: t)].pass)
       poses = [plan.pose(singer!, t), plan.pose(singer!.partner, t)]
     } else if case .stage(let opening) = billing {
@@ -326,19 +333,22 @@ final class Stage {
         $0.center < -53 || $0.center > dock.rect.width + 53 || $0.opacity < 0.01
       }
     }
-    if plan == nil, let first = poses.first, case .stage(let opening) = billing {
-      departed = departed || (t > opening.trip.leave && first.opacity < 0.01)
+    if plan == nil, case .stage(let opening) = billing {
+      departed = departed || (alone ? t > opening.trip.leave + 0.4
+        : t > opening.trip.leave && (poses.first?.opacity ?? 0) < 0.01)
     }
     tempo = moving || lift > 0.1 ? .lively : asleep ? .asleep : .calm
   }
 
   /// The words, the wet edge and the crumbs. Tells whether something moves.
   private func write(_ t: Double, floor: Double, pointer: CGPoint, singer: Pose?) -> Bool {
-    credit?.show(billing, t, floor: floor, fits: score?.creditFits ?? true)
+    credit?.show(billing, t, floor: floor, fits: score?.creditFits ?? true, alone: alone)
     for caption in captions.values where !caption.root.isHidden { caption.root.isHidden = true }
     flecks.layer.isHidden = true
     touch.stroke.isHidden = true
     painter.paint = Style.rgb(style.ink)
+    dots.show(plan?.rest(t), t, floor: floor, middle: alone ? dock.rect.width / 2 : nil)
+    if alone { return speak(t, floor: floor) }
 
     if case .stage(let opening) = billing, t < opening.clear {
       let title = opening.title
@@ -368,7 +378,7 @@ final class Stage {
       let ready = sung ? 1 : ease(1 - (line.start - t) / 0.32)
       words.show(
         fill: current ? score.cue(at: t).tip : sung ? .infinity : -.infinity,
-        opacity: alpha * mix(style.preview, 1, ready), until: edge, time: current ? t : nil)
+        opacity: alpha * mix(style.preview, 1, ready), until: edge, time: current ? t : nil, clock: t)
       if alpha < 1 || (edge.isFinite && edge < line.right) { moving = true }
       if edge < line.right, let turn = plan.lines[i].turn {
         let who = score.artist(turn)
@@ -381,6 +391,32 @@ final class Stage {
     if t >= line.start && t < line.end {
       ink(line, cue, floor: floor, pointer: pointer)
       moving = true
+    }
+    prepare(t, index)
+    return moving
+  }
+
+  /// Only the words, one line at a time. The next one takes the place of the
+  /// last with a small step up, the way a page of lyrics moves on.
+  private func speak(_ t: Double, floor: Double) -> Bool {
+    if case .stage(let opening) = billing, t < opening.trip.leave + 0.35 {
+      return t < opening.began + 0.9 || t > opening.trip.leave
+    }
+    guard let score else { return false }
+    let index = score.index(at: t)
+    var moving = false
+    for i in max(0, index - 2)...min(score.lines.count - 1, index + 1) {
+      let line = score.lines[i]
+      let show = score.solo(i)
+      let come = ease((t - show.enter) / show.rise), go = ease((t - show.leave) / 0.26)
+      guard come > 0, go < 1 else { continue }
+      let words = caption(i), sung = t >= line.start
+      let ready = sung ? 1 : ease(1 - (line.start - t) / 0.32)
+      words.root.position.y = floor + 27 - 6 * (1 - come) + 8 * go
+      words.show(
+        fill: !sung ? -.infinity : t < line.end ? line.tip(at: t) : .infinity,
+        opacity: come * (1 - go) * mix(style.preview, 1, ready), time: sung && t < line.end ? t : nil, clock: t)
+      moving = moving || come < 1 || go > 0 || (sung && t < line.end + 0.5)
     }
     prepare(t, index)
     return moving

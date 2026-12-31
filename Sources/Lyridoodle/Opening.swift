@@ -118,6 +118,7 @@ struct Opening {
   let layer = CALayer()
   let title: Lettering
   private let byline: CALayer
+  private let middle: Double
   /// The small version, for songs that start right away.
   private let corner = CALayer()
   let cornerWidth: Double
@@ -157,10 +158,12 @@ struct Opening {
       [(Self.fit(track.artist, signature, max(60, room)), signature)], style: paper, scale: scale)
     byline.isHidden = room < 60
     byline.position.x = line.right + 14 - Self.pad
+    let end = byline.isHidden ? line.right : line.right + 14 + byline.bounds.width - 2 * Self.pad
+    middle = floor(width / 2 - (line.x + end) / 2)
 
     let limit = max(150, min(360, width * 0.3))
     let bold = NSFont(descriptor: style.font.fontDescriptor, size: small) ?? style.font
-    let name = Self.fit(track.title, bold, limit * 0.62)
+    let name = Self.fit(track.headline, bold, limit * 0.62)
     let left = limit - (name as NSString).size(withAttributes: [.font: bold]).width - 9
     let by = Self.plate(
       [(name, bold), (Self.fit(track.artist, signature, max(56, left)), signature)], style: paper,
@@ -216,11 +219,22 @@ struct Opening {
   }
 
   /// - Parameter floor: The top of the Dock.
-  func show(_ billing: Opening.Billing?, _ t: Double, floor: Double, fits: Bool) {
+  func show(_ billing: Opening.Billing?, _ t: Double, floor: Double, fits: Bool, alone: Bool = false) {
     title.root.isHidden = true
+    title.root.position.x = title.line.x - title.pad + (alone ? middle : 0)
     corner.isHidden = true
     byline.opacity = 0
     switch billing {
+    case .stage(let opening) where alone:
+      // Both at once. They come and go together.
+      let alpha = ease((t - opening.began - 0.3) / 0.5) * (1 - ease((t - opening.trip.leave) / 0.35))
+      byline.transform = CATransform3DMakeTranslation(middle, 0, 0)
+      byline.opacity = Float(alpha)
+      byline.position.y = floor + 40
+      if alpha > 0 {
+        title.root.position.y = floor + 27
+        title.show(fill: .infinity, opacity: alpha)
+      }
     case .stage(let opening):
       let alpha = opening.titleAlpha(t)
       if alpha > 0 {

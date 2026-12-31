@@ -160,3 +160,53 @@ import AppKit
     )
   }
 }
+
+/// Three small dots, in the lettering of the song. They take on the paint one
+/// after the other. When the last one has it, the singing is about to start.
+@MainActor final class Dots {
+  let layer = CALayer()
+  private let dots = (0..<3).map { _ in (paper: CAShapeLayer(), paint: CAShapeLayer()) }
+  private let style: Style
+  static let step = 15.0
+
+  init(_ style: Style, scale: Int) {
+    self.style = style
+    let u = style.size / 22, r = 2.9 * u
+    let circle = CGPath(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r), transform: nil)
+    for (i, dot) in dots.enumerated() {
+      dot.paper.path = circle
+      dot.paper.position = CGPoint(x: (Double(i) * Self.step + 4) * u, y: 5 * u)
+      dot.paper.fillColor = Style.color(style.paper).cgColor
+      dot.paper.strokeColor = style.edge.cgColor
+      dot.paper.lineWidth = style.weight * 1.1
+      dot.paper.shadowOpacity = 0.5
+      dot.paper.shadowRadius = 1.3
+      dot.paper.shadowOffset = CGSize(width: 0, height: -0.6)
+      dot.paint.path = CGPath(
+        ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r).insetBy(dx: 0.4 * u, dy: 0.4 * u),
+        transform: nil)
+      dot.paint.fillColor = Style.color(style.tint(at: Double(i) / 2)).cgColor
+      for part in [dot.paper, dot.paint] { part.contentsScale = CGFloat(scale) }
+      dot.paper.addSublayer(dot.paint)
+      layer.addSublayer(dot.paper)
+    }
+    layer.isHidden = true
+  }
+  /// - Parameter middle: Center them here, instead of starting at the line.
+  func show(_ rest: Plan.Rest?, _ t: Double, floor: Double, middle: Double? = nil) {
+    guard let rest else {
+      layer.isHidden = true
+      return
+    }
+    let u = style.size / 22
+    layer.isHidden = false
+    layer.position = CGPoint(x: middle.map { $0 - (Self.step + 4) * u } ?? rest.x, y: floor + 40)
+    layer.opacity = Float(0.92 * ease((t - rest.since) / 0.7) * ease((rest.until - t) / 0.4))
+    let done = (t - rest.since) / max(0.1, rest.until - rest.since - 0.5) * 3
+    for (i, dot) in dots.enumerated() {
+      dot.paint.opacity = Float(ease(done - Double(i)))
+      let breath = 1 + 0.05 * sin(t * 1.7 - Double(i) * 0.55)
+      dot.paper.setAffineTransform(CGAffineTransform(scaleX: breath, y: breath))
+    }
+  }
+}

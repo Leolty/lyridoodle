@@ -4,8 +4,15 @@ import CoreText
 /// Keep paper and dry pigment fixed. Two small, moving masks do all the work
 /// between frames. The drawing point is the origin of the cut at the baseline.
 @MainActor final class Lettering {
-  let root = CALayer(), color = CALayer()
-  private let edge = CAShapeLayer(), shine = CAGradientLayer(), settled = CALayer()
+  let root = CALayer()
+  /// The line in one piece, or cut at its held words, so that those can move.
+  private var pieces = [Piece]()
+  @MainActor private final class Piece {
+    let box = CALayer(), color = CALayer(), shine = CAGradientLayer(), settled = CALayer()
+    var edge = CALayer()
+    var held: Held?
+  }
+  var color: CALayer { pieces[0].color }
   let line: Line
   nonisolated static let pad = 7.0
   let pad = Lettering.pad
@@ -13,6 +20,8 @@ import CoreText
   let style: Style
   let artist: Artist
   let full: Double
+  /// Without a pencil, the paint arrives without the marks of one.
+  let plain: Bool
 
   /// A line on paper, and the same line in paint.
   struct Pictures: @unchecked Sendable {
@@ -22,6 +31,7 @@ import CoreText
   /// time, and the animation never waits.
   struct Order: @unchecked Sendable {
     let line: Line, font: NSFont, scale: Int, style: Style, artist: Artist
+    var plain: Bool { style.doodless == true }
     var height: Double { ceil(font.ascender + 22) }
     var full: Double { line.width + 2 * Lettering.pad }
     func draw() -> Pictures { Pictures(paper: picture(painted: false), paint: picture(painted: true)) }
@@ -45,44 +55,83 @@ import CoreText
     artist = order.artist
     height = order.height
     full = order.full
+    plain = order.plain
     root.anchorPoint = .zero
     root.position = CGPoint(x: line.x - pad, y: 32)
     root.masksToBounds = true
     root.bounds.size = CGSize(width: full, height: height)
     root.isHidden = true
+    var cuts = [(from: 0.0, held: Held?.none)]
+    for held in line.held {
+      func between(_ x: Double) -> Double { x - line.x + pad }
+      let before = line.words.last { $0.right < held.left - 0.4 }?.right
+      let after = line.words.first { $0.left > held.right + 0.4 }?.left
+      let from = before.map { between(($0 + held.left) / 2) } ?? 0
+      let to = after.map { between((held.right + $0) / 2) } ?? full
+      if from <= cuts.last!.from { cuts.removeLast() }
+      cuts.append((from, held))
+      if to < full { cuts.append((to, nil)) }
+    }
+    for (i, cut) in cuts.enumerated() {
+      let to = i + 1 < cuts.count ? cuts[i + 1].from : full
+      let piece = Piece()
+      piece.held = cut.held
+      piece.box.anchorPoint = .zero
+      piece.box.bounds = CGRect(x: cut.from, y: 0, width: to - cut.from, height: height)
+      piece.box.position = CGPoint(x: cut.from, y: 0)
+      piece.box.masksToBounds = cuts.count > 1
+      fill(piece, pictures, scale)
+      root.addSublayer(piece.box)
+      pieces.append(piece)
+    }
+  }
+  private func fill(_ piece: Piece, _ pictures: Pictures, _ scale: Int) {
+    let whole = CGRect(x: 0, y: 0, width: full, height: height)
     for painted in [false, true] {
-      let strip = painted ? color : CALayer()
+      let strip = painted ? piece.color : CALayer()
       strip.contentsScale = CGFloat(scale)
-      strip.frame = root.bounds
+      strip.frame = whole
       strip.contents = painted ? pictures.paint : pictures.paper
-      root.addSublayer(strip)
+      piece.box.addSublayer(strip)
     }
-    // Specular light never leaves the letter, even over a counter or a space.
-    let cutout = CALayer()
-    cutout.frame = color.bounds
-    cutout.contents = color.contents
-    cutout.contentsScale = color.contentsScale
-    let glint = CALayer()
-    glint.frame = color.bounds
-    glint.mask = cutout
-    color.addSublayer(glint)
-    shine.startPoint = CGPoint(x: 0, y: 0.5)
-    shine.endPoint = CGPoint(x: 1, y: 0.5)
-    shine.colors = [0.0, 0.10, artist == .brush ? 0.62 : 0.38, 0.05].map {
-      CGColor(gray: 1, alpha: $0)
+    let settled = piece.settled, shine = piece.shine
+    if plain {
+      let edge = CAGradientLayer()
+      edge.startPoint = CGPoint(x: 0, y: 0.5)
+      edge.endPoint = CGPoint(x: 1, y: 0.5)
+      edge.colors = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)]
+      edge.locations = [NSNumber(value: 1 - min(1, style.size * 0.7 / full)), 1]
+      piece.edge = edge
+    } else {
+      // Specular light never leaves the letter, even over a counter or a space.
+      let cutout = CALayer()
+      cutout.frame = whole
+      cutout.contents = piece.color.contents
+      cutout.contentsScale = piece.color.contentsScale
+      let glint = CALayer()
+      glint.frame = whole
+      glint.mask = cutout
+      piece.color.addSublayer(glint)
+      shine.startPoint = CGPoint(x: 0, y: 0.5)
+      shine.endPoint = CGPoint(x: 1, y: 0.5)
+      shine.colors = [0.0, 0.10, artist == .brush ? 0.62 : 0.38, 0.05].map {
+        CGColor(gray: 1, alpha: $0)
+      }
+      shine.locations = [0, 0.52, 0.83, 1]
+      shine.anchorPoint = CGPoint(x: 1, y: 0)
+      shine.bounds.size = CGSize(width: style.size * 1.2, height: height)
+      glint.addSublayer(shine)
+      let edge = CAShapeLayer()
+      edge.path = advancingEdge()
+      piece.edge = edge
     }
-    shine.locations = [0, 0.52, 0.83, 1]
-    shine.anchorPoint = CGPoint(x: 1, y: 0)
-    shine.bounds.size = CGSize(width: style.size * 1.2, height: height)
-    glint.addSublayer(shine)
-    edge.contentsScale = CGFloat(scale)
-    edge.bounds = root.bounds
-    edge.anchorPoint = CGPoint(x: 1, y: 0)
-    edge.path = advancingEdge()
+    piece.edge.contentsScale = CGFloat(scale)
+    piece.edge.bounds = whole
+    piece.edge.anchorPoint = CGPoint(x: 1, y: 0)
     settled.anchorPoint = .zero
     settled.backgroundColor = CGColor(gray: 1, alpha: 1)
     settled.bounds.size.height = height
-    edge.addSublayer(settled)
+    piece.edge.addSublayer(settled)
   }
 
   private func advancingEdge() -> CGPath {
@@ -109,7 +158,10 @@ import CoreText
     return p
   }
 
-  func show(fill: Double, opacity: Double, until: Double = .infinity, time: Double? = nil) {
+  /// - Parameter clock: The time in the song, for a held word that still comes down.
+  func show(
+    fill: Double, opacity: Double, until: Double = .infinity, time: Double? = nil, clock: Double? = nil
+  ) {
     root.isHidden = false
     root.opacity = Float(opacity)
     root.bounds.size.width = max(0, min(full, until - line.x + pad))
@@ -117,6 +169,15 @@ import CoreText
       root.isHidden = true
       return
     }
+    for piece in pieces {
+      if let held = piece.held {
+        piece.box.position.y = (clock ?? time).map { held.rise(at: $0) * Held.height * style.size / 22 } ?? 0
+      }
+      paint(piece, fill, time)
+    }
+  }
+  private func paint(_ piece: Piece, _ fill: Double, _ time: Double?) {
+    let color = piece.color, edge = piece.edge, shine = piece.shine, settled = piece.settled
     color.isHidden = fill <= line.x
     guard !color.isHidden else { return }
     let complete = fill >= (line.words.last?.right ?? line.right)
@@ -128,6 +189,12 @@ import CoreText
     if color.mask == nil { color.mask = edge }
     let front = fill - line.x + pad
     edge.position.x = front
+    if plain {
+      // The soft edge is half before the voice and half behind it.
+      edge.position.x += style.size * 0.35 * ease((fill - line.x) / style.size)
+      settled.opacity = 0
+      return
+    }
     // Settle the last few hatch marks into the previous glyph before a
     // breath. A held space must never leave a half-painted letter hanging.
     if let time, let finished = line.words.last(where: { $0.end <= time }) {
@@ -218,10 +285,11 @@ extension Lettering.Order {
         locations: nil)!
       ctx.drawLinearGradient(
         tint, start: CGPoint(x: pad, y: 0), end: CGPoint(x: full - pad, y: 0), options: options)
-      let base = artist == .brush ? 0.17 : 0.08
+      let brush = artist == .brush && !plain
+      let base = brush ? 0.17 : 0.08
       let shades = [
         CGColor(gray: 0, alpha: base), CGColor(gray: 1, alpha: 0),
-        CGColor(gray: 1, alpha: artist == .brush ? 0.43 : 0.16), CGColor(gray: 1, alpha: 0.08),
+        CGColor(gray: 1, alpha: brush ? 0.43 : 0.16), CGColor(gray: 1, alpha: 0.08),
       ]
       let wash = CGGradient(
         colorsSpace: CGColorSpaceCreateDeviceGray(), colors: shades as CFArray,
@@ -229,7 +297,9 @@ extension Lettering.Order {
       ctx.drawLinearGradient(
         wash, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 0, y: 13 + font.capHeight),
         options: options)
-      if artist == .pencil {
+      if plain {
+        return ctx.makeImage()!
+      } else if artist == .pencil {
         let tooth = Self.grains[min(4, max(1, scale)) - 1]
         ctx.draw(tooth,in:CGRect(x:0,y:0,width:96,height:40),byTiling:true)
       } else {

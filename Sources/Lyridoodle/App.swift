@@ -9,7 +9,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private lazy var settings = makeSettings()
   private var item: NSStatusItem!
   private let songItem = NSMenuItem(), artistItem = NSMenuItem(), statusItem = NSMenuItem()
-  private var toggle: NSMenuItem!, fileItem: NSMenuItem!, onlineItem: NSMenuItem!
+  private var toggle: NSMenuItem!, plainItem: NSMenuItem!, fileItem: NSMenuItem!, onlineItem: NSMenuItem!
   private var following = UserDefaults.standard.bool(forKey: "FollowMusic")
   private var hidden = false
 
@@ -58,6 +58,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     menu.addItem(.separator())
     toggle = add("", #selector(toggleLyrics))
+    plainItem = add("Doodless", #selector(toggleDoodles))
     fileItem = add("Use a Lyrics File for This Song…", #selector(loadFile))
     onlineItem = add("Use Online Lyrics Again", #selector(forgetFile))
     menu.addItem(.separator())
@@ -82,6 +83,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       following
       ? (hidden ? "Show Lyrics" : "Hide Lyrics")
       : (status == .rehearsal ? "Stop the Rehearsal" : "Rehearse on the Dock")
+    plainItem.state = wardrobe.style.doodless == true ? .on : .off
     let playing = following && conductor.song != nil
     fileItem.isHidden = !playing
     onlineItem.isHidden = !playing || !(conductor.song.map { Archive().imported($0) } ?? false)
@@ -113,6 +115,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     } else {
       conductor.rehearse()
     }
+    refresh()
+  }
+
+  @objc private func toggleDoodles() {
+    wardrobe.style.doodless = wardrobe.style.doodless == true ? nil : true
     refresh()
   }
 

@@ -44,6 +44,8 @@ struct Style: Codable, Equatable {
   var assignments: [String: String]?
   var wash: Int?
   var endInk: Int?
+  /// Only the words. The two of them have the day off.
+  var doodless: Bool?
   var paintEnd: Int { endInk ?? ink }
   /// Album colors, unless a paint was picked by hand. "Per song" was a
   /// choice of its own once, and is now what happens without a cover.
