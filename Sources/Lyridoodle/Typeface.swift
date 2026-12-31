@@ -110,3 +110,40 @@ struct Typeface: Sendable {
     return CTFontCreateWithFontDescriptor(chosen, size, nil) as NSFont
   }
 }
+
+extension Typeface {
+  /// Keep full-width glyphs at the selected reading size. The scale on a
+  /// Latin face compensates for its x-height, which doesn't apply to kanji.
+  /// Use the same runs for line breaking, the moving tip and both paint layers.
+  static func line(_ text: String, font: NSFont, size: Double, color: NSColor? = nil) -> CTLine {
+    var attributes: [NSAttributedString.Key: Any] = [.font: font]
+    if let color { attributes[.foregroundColor] = color }
+    guard text.utf8.contains(where: { $0 >= 0xE3 }) else {
+      return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+    }
+    let value = NSMutableAttributedString(string: text, attributes: attributes)
+    let japanese = text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }
+    let cjk = NSFont(descriptor: font.fontDescriptor, size: size) ?? font
+    var start: Int?, offset = 0
+    func finish() {
+      guard let lower = start else { return }
+      let range = NSRange(location: lower, length: offset - lower)
+      value.addAttribute(.font, value: cjk, range: range)
+      if japanese {
+        value.addAttribute(NSAttributedString.Key(kCTLanguageAttributeName as String), value: "ja", range: range)
+      }
+      start = nil
+    }
+    for character in text {
+      switch character.unicodeScalars.first!.value {
+      case 0x3000...0x30FF, 0x3100...0x312F, 0x3400...0x9FFF, 0xAC00...0xD7AF,
+           0xF900...0xFAFF, 0xFF01...0xFF60, 0x20000...0x323AF:
+        if start == nil { start = offset }
+      default: finish()
+      }
+      offset += character.utf16.count
+    }
+    finish()
+    return CTLineCreateWithAttributedString(value)
+  }
+}

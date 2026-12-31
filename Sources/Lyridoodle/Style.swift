@@ -24,16 +24,16 @@ struct Style: Codable, Equatable {
     ("Wisteria", 0xC3A1FF, 0xFF95C6), ("Rosewater", 0xFF83AC, 0xF9BD8D),
   ]
   static let genres: [(name: String, face: String, tags: [String])] = [
-    ("Pop", "Column", ["pop","流行"]),
-    ("Folk", "Fable", ["acoustic","folk","singer","songwriter","民谣","民謠"]),
-    ("Jazz", "Marquee", ["jazz","blues","爵士"]),
-    ("Classical", "Opera", ["classical","orchestral","soundtrack","古典"]),
-    ("R&B", "Valentine", ["r&b","rnb","soul","rhythm and blues"]),
-    ("Rock", "Gothic", ["rock","metal","punk","摇滚","搖滾"]),
-    ("Hip-Hop", "Butter", ["hip-hop","hip hop","rap","说唱","說唱"]),
-    ("Indie", "Verse", ["indie","alternative","独立"]),
-    ("Electronic", "Column", ["ambient","electronic","dance","house","techno","电子","電子"]),
-    ("Country", "Poem", ["country"]),
+    ("Pop", "Novel", ["pop", "流行", "ポップ"]),
+    ("Folk", "Poem", ["acoustic", "folk", "singer", "songwriter", "民谣", "民謠", "フォーク"]),
+    ("Jazz", "Sonnet", ["jazz", "blues", "爵士", "ジャズ"]),
+    ("Classical", "Sonnet", ["classical", "orchestral", "soundtrack", "古典", "原声", "原聲", "クラシック"]),
+    ("R&B", "Verse", ["r&b", "rnb", "soul", "rhythm and blues", "节奏布鲁斯", "節奏藍調"]),
+    ("Rock", "Essay", ["rock", "metal", "punk", "摇滚", "搖滾", "ロック"]),
+    ("Hip-Hop", "Column", ["hip-hop", "hip hop", "hiphop", "rap", "说唱", "說唱", "嘻哈", "ヒップホップ"]),
+    ("Indie", "Verse", ["indie", "alternative", "独立", "獨立", "インディー"]),
+    ("Electronic", "Column", ["ambient", "electronic", "dance", "house", "techno", "edm", "电子", "電子"]),
+    ("Country", "Poem", ["country", "乡村", "鄉村", "カントリー"]),
     ("Other", "Novel", [])
   ]
   var family = byGenre
@@ -90,6 +90,12 @@ struct Style: Codable, Equatable {
 
   static func group(_ genre: String) -> Int {
     let key = genre.lowercased()
+      .replacingOccurrences(of: "‑", with: "-")
+      .replacingOccurrences(of: "–", with: "-")
+      .replacingOccurrences(of: "r & b", with: "r&b")
+      .replacingOccurrences(of: "rhythm & blues", with: "rhythm and blues")
+    // Match a full genre before its components, e.g. Rhythm and Blues before Blues.
+    if let exact = genres.firstIndex(where: { $0.tags.contains(key) }) { return exact }
     // Prefer specific subgenres such as indie pop over generic pop.
     return genres.indices.dropFirst().first { i in genres[i].tags.contains { key.contains($0) } }
       ?? (genres[0].tags.contains { key.contains($0) } ? 0 : genres.count - 1)

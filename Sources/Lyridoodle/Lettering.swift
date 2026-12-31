@@ -253,10 +253,7 @@ extension Lettering.Order {
     let pad = Lettering.pad
     let fill = painted ? style.ink : style.paper
     func letters(_ color: NSColor) -> CTLine {
-      CTLineCreateWithAttributedString(
-        NSAttributedString(
-          string: line.text,
-          attributes: [.font: font, .foregroundColor: color]))
+      Typeface.line(line.text, font: font, size: style.size, color: color)
     }
     // One shared keyline keeps the weight constant while pigment crosses each glyph.
     if !painted {

@@ -191,7 +191,7 @@ struct Score {
     let centered = centered || alone
     self.centered = centered
     func shape(_ s: String) -> CTLine {
-      CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: face]))
+      Typeface.line(s, font: face, size: style.size)
     }
     func measure(_ s: String) -> Double {
       ceil(CTLineGetTypographicBounds(shape(s), nil, nil, nil))

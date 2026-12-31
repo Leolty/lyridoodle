@@ -19,13 +19,23 @@ private let song = Recording(
 }
 
 @Test func letteringByGenre() {
-  #expect(Style().forSong(song).family == "Marquee")
+  #expect(Style().forSong(song).family == "Sonnet")
   #expect(Style(assignments: ["Jazz": "Verse"]).forSong(song).family == "Verse")
   #expect(Style(family: "Opera").forSong(song).family == "Opera")
   #expect(Style.typeface(for: "Indie Folk") == Style.typeface(for: "Folk"))
-  #expect(Style.typeface(for: "Punk Rock") == "Gothic")
+  #expect(Style.typeface(for: "Punk Rock") == "Essay")
   #expect(Style.typeface(for: "") == "Novel")
-  for genre in Style.genres { #expect(Typeface.all.contains { $0.name == genre.face }) }
+  #expect(Style.typeface(for: "Hip‑Hop") == "Column")
+  #expect(Style.typeface(for: "R & B") == "Verse")
+  #expect(Style.typeface(for: "Rhythm & Blues") == "Verse")
+  #expect(Style.typeface(for: "Blues") == "Sonnet")
+  #expect(Style.typeface(for: "华语流行") == "Novel")
+  #expect(Style.typeface(for: "ジャズ") == "Sonnet")
+  #expect(Style.typeface(for: "乡村") == "Poem")
+  for genre in Style.genres {
+    #expect(Typeface.all.contains { $0.name == genre.face && !$0.fancy })
+  }
+  #expect(Style(assignments: ["Jazz": "Marquee"]).forSong(song).family == "Marquee")
 }
 
 @Test func looksOfEarlierVersions() throws {
@@ -114,4 +124,30 @@ private let song = Recording(
   #expect(style.forSong(song).family == "Poem")
   #expect(style.forSong(song).ink == Style.colors[5].1)
   #expect(style.wash == nil)
+}
+
+@Test func mixedScriptWidthsFollowReadingSize() {
+  for size in Style.sizes {
+    let text = "借一朵云"
+    let families = Set(Style.genres.map(\.face))
+    let widths = families.map { family in
+      CTLineGetTypographicBounds(
+        Typeface.line(text, font: Style(family: family, size: size).font, size: size), nil, nil, nil)
+    }
+    #expect(widths.max()! - widths.min()! < 1)
+    for family in families {
+      let style = Style(family: family, size: size)
+      let tokens = Timings.estimate("借一朵云 Catch the blue 夕暮れ", from: 1, to: 6)
+      let sheet = Sheet(rows: [LyricRow(tokens: tokens, exact: true)], source: "Test")
+      let score = Score(width: 500, sheet: sheet, style: style)
+      for line in score.lines {
+        let painted = Typeface.line(line.text, font: score.font, size: size, color: .white)
+        // A wrapped phrase keeps the trailing space in its timing tokens.
+        // The layout measures only visible text, excluding that advance.
+        let width = CTLineGetTypographicBounds(painted, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(painted)
+        #expect(ceil(width) == line.width)
+        #expect(line.right <= 500 - Score.margin)
+      }
+    }
+  }
 }
