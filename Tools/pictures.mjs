@@ -33,7 +33,7 @@ await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) =
   }
   if (!draft && wants("buttons")) {
     await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
-    for (const name of ["download"]) {
+    for (const name of ["download", "demo"]) {
       const { width, height } = await run(`document.body.style.background = "none"; document.documentElement.style.background = "none";
         document.body.innerHTML = '<div style="padding:4px;width:max-content">' + pictures.buttons.${name} + '</div>';
         await document.fonts.ready; const { width, height } = document.body.firstChild.getBoundingClientRect(); return { width, height };`);
@@ -43,22 +43,27 @@ await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run, send }) =
   }
 }, drawn);
 
-if (wants("film")) {
+// img2webp (libwebp) reads RGBA frames incrementally. JPEG would flatten
+// the corners before the animation reached GitHub.
+for (const name of draft ? ["film"] : ["wordmark", "film"]) {
+  if (!wants(name)) continue;
   await visit(`Tools/pictures.html?songs=/${target}/page`, async ({ run }) => {
     const frames = fs.mkdtempSync(path.join(os.tmpdir(), "lyridoodle-film-")), rate = 20;
-    let end = 1;
-    for (let i = 0; i / rate < end; i++) {
-      const made = await run(`return pictures.film({ rate: ${rate} }, ${i})`);
-      end = made.end;
-      save(`${frames}/${String(i).padStart(4, "0")}.jpg`, made.data);
+    try {
+      let end = 1;
+      const files = [];
+      for (let i = 0; i / rate < end; i++) {
+        const made = await run(`return pictures.${name}({ rate: ${rate} }, ${i})`);
+        end = made.end;
+        const file = `${frames}/${String(i).padStart(4, "0")}.png`;
+        save(file, made.data);
+        files.push(file);
+      }
+      fs.mkdirSync(`${target}/pictures`, { recursive: true });
+      execFileSync("img2webp", ["-kmax", "60", "-kmin", "30", "-d", String(1000 / rate),
+        "-lossy", "-q", name === "wordmark" ? "86" : "75", ...files, "-o", `${target}/pictures/${name}.webp`]);
+    } finally {
+      fs.rmSync(frames, { recursive: true, force: true });
     }
-    fs.mkdirSync(`${target}/pictures`, { recursive: true });
-    execFileSync("python3", ["-c", `
-import glob, sys
-from PIL import Image
-frames = [Image.open(f).convert("RGB") for f in sorted(glob.glob(sys.argv[1] + "/*.jpg"))]
-frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=${1000 / 20}, loop=0, quality=66, method=4, minimize_size=False, kmax=60, kmin=30)
-`, frames, `${target}/pictures/film.webp`]);
-    fs.rmSync(frames, { recursive: true });
   }, drawn);
 }
