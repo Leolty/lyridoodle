@@ -72,3 +72,34 @@ private let song = Recording(
   #expect(Dock.problem(["orientation": "left"])?.contains("bottom") == true)
   #expect(Dock.problem(["autohide": true])?.contains("hiding") == true)
 }
+
+/// A small vivid figure under a big dark sky gives the song its color.
+@Test func theVividColorWins() throws {
+  let sky = Array(repeating: [12, 34, 54, 255] as [UInt8], count: 850)
+  let figure = Array(repeating: [190, 24, 30, 255] as [UInt8], count: 150)
+  let paint = try #require(Pigment.palette((sky + figure).flatMap { $0 }))
+  for ink in [paint.first, paint.last] {
+    let (r, g, b) = ((ink >> 16) & 255, (ink >> 8) & 255, ink & 255)
+    #expect(r > g + 30, "red comes first")
+    #expect(max(r, g, b) > 200, "light enough for a dark outline")
+  }
+  // Green stays green.
+  let green = try #require(Pigment.palette(Array(repeating: [138, 206, 0, 255] as [UInt8], count: 64).flatMap { $0 }))
+  #expect((green.first >> 8) & 255 > (green.first >> 16) & 255 && green.first & 255 < 60)
+}
+
+@Test @MainActor func onlyTheWords() throws {
+  let style = Style(doodless: true)
+  let back = try JSONDecoder().decode(Style.self, from: JSONEncoder().encode(style))
+  #expect(back.doodless == true && Style().doodless == nil)
+  for shape in Shape.allCases {
+    let score = Score(width: 900, sheet: shape.sheet, style: style, alone: true)
+    for (i, line) in score.lines.enumerated() {
+      #expect(abs(line.x + line.width / 2 - 450) <= 1, "in the middle")
+      #expect(line.x >= 0 && line.right <= 900)
+      let show = score.solo(i)
+      #expect(show.enter < line.start && show.leave > show.enter)
+      if i + 1 < score.lines.count { #expect(show.leave <= score.solo(i + 1).enter) }
+    }
+  }
+}
