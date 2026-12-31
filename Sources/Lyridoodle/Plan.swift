@@ -72,7 +72,7 @@ struct Plan {
       let next = starts(p + 2)
       let gap = handover - last.end
       // Stay on the last word for a moment if the song does.
-      let leave = last.end + max(0, gap >= Score.interval ? 1.7 : min(gap, 0.9))
+      let leave = last.end + max(0, min(gap, 0.9 + 0.8 * ease((gap - 1) / 6)))
       let mark = Self.mark(who, score)
       // After the very last row, sit down next to the other one.
       let seat =
@@ -106,8 +106,11 @@ struct Plan {
           if after.right + 10 > row.x, gap < Score.interval {
             // The two can't be shown at once. Change over in the pause, or
             // at the very moment the next one is sung.
-            let length = gap > 0.5 ? min(0.4, gap * 0.25) : 0.1
-            let at = gap > 0.5 ? row.end + min(0.8, gap * 0.3) : after.start - 0.1
+            let length = gap > 0.5 ? min(0.4, gap * 0.25) : min(0.1, (after.start - row.start) * 0.32)
+            // Use the breath for a single-row handover whenever there is
+            // room for the fade and at least 0.9 seconds of reading time.
+            let hold = gap >= 1.3 ? min(1.65, gap * 0.36, gap - length - 0.9) : gap * 0.36
+            let at = gap > 0.5 ? row.end + hold : after.start - length
             shows[i].fade = (at, length)
           } else {
             // Something further on may need the room before it is rubbed out.
@@ -129,7 +132,12 @@ struct Plan {
         at = max(opening?.clear ?? -.infinity, begin - 2.4)
       } else {
         at = rows[i - 1].start + 0.05
-        if row.start - rows[i - 1].end >= Score.interval { at = row.start - 2.4 }
+        let gap = row.start - rows[i - 1].end
+        if gap > 6 {
+          // Ease into an instrumental break without switching abruptly at nine seconds.
+          let breath = ease((gap - 6) / (Score.interval - 6))
+          at = max(at, rows[i - 1].end + (gap - 2.4) * breath)
+        }
         for k in max(0, i - 8)..<i where rows[k].x < row.right + 10 && rows[k].right + 10 > row.x {
           at = max(at, shows[k].gone - 0.06)
         }
@@ -181,7 +189,7 @@ struct Plan {
       (next, since) = (i + 1, (gone.isFinite ? gone : score.lines[i].end + 2) + 0.6)
     }
     let until = lines[next].appear
-    guard until - since > 4, t >= since, t < until else { return nil }
+    guard until - since > 1.5, t >= since, t < until else { return nil }
     return Rest(since: since, until: until, x: score.lines[next].x)
   }
 
@@ -211,11 +219,10 @@ struct Plan {
   // MARK: The animals
 
   func pose(_ who: Artist, _ t: Double) -> Pose {
-    var mine: Int?
-    for p in turns.indices where score.artist(p) == who {
-      if turns[p].start <= t { mine = p } else { break }
-    }
-    guard let p = mine else { return before(who, t) }
+    // Turns alternate. Only the current and preceding passes can own this pose.
+    let current = score.lines[score.index(at: t)].pass
+    let p = score.artist(current) == who ? current : current - 1
+    guard p >= 0, turns[p].start <= t else { return before(who, t) }
     let turn = turns[p]
     if t < turn.trip.leave { return write(who, t, turn) }
     if t < turn.trip.arrive {

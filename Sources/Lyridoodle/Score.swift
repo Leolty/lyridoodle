@@ -295,7 +295,9 @@ struct Score {
     -> [LyricRow]
   {
     var sections = [LyricRow]()
-    for row in rows where !row.tokens.isEmpty {
+    for (index, row) in rows.enumerated() where !row.tokens.isEmpty {
+      let next = rows.dropFirst(index + 1).first(where: { !$0.tokens.isEmpty })?.start ?? .infinity
+      let first = sections.count
       if measure(row.text) <= room {
         sections.append(row)
         continue
@@ -344,8 +346,31 @@ struct Score {
             }
           }
         }
+        // Avoid a dangling syllable or a fragment that starts after the next voice.
+        if j < tokens.count, tokens[j].start >= min(next, row.end) - 0.15 {
+          while j > i + 1 {
+            let tail = tokens[(j - 1)...].map(\.text).joined().trimmingCharacters(in: .whitespaces)
+            guard measure(tail) <= room else { break }
+            j -= 1
+            if tokens[j].start < min(next, row.end) - 0.15 { break }
+          }
+        }
         sections.append(LyricRow(tokens: Array(tokens[i..<j]), exact: row.exact))
         i = j
+      }
+      // A long overlapping duet may have several entire fragments after the
+      // incoming voice. Keep the incoming timestamp and fit only that tail.
+      if sections.count > first + 1, let last = sections.last, last.start >= next, next > row.start {
+        var from = sections.count - 1
+        while from > first && sections[from].start >= next { from -= 1 }
+        let anchor = sections[from].start
+        let ratio = (next - anchor) / max(0.001, row.end - anchor)
+        for k in from..<sections.count {
+          sections[k].tokens = sections[k].tokens.map {
+            LyricToken(text: $0.text, start: anchor + ($0.start - anchor) * ratio,
+                       end: anchor + ($0.end - anchor) * ratio)
+          }
+        }
       }
     }
     return sections
@@ -360,7 +385,10 @@ struct Score {
     }
     let from = enter(i)
     let next = i + 1 < lines.count ? enter(i + 1) : .infinity
-    return (from, min(0.3, max(0.14, (lines[i].start - from) * 0.9)), min(next, lines[i].end + 1.6))
+    let end = lines[i].end
+    let wait = next - end
+    let leave = wait.isFinite ? next - max(0, wait - 1.6) * ease((wait - 5) / 3) : end + 1.6
+    return (from, min(0.3, max(0.14, (lines[i].start - from) * 0.9)), leave)
   }
 
   func artist(_ pass: Int) -> Artist { pass.isMultiple(of: 2) ? first : first.partner }

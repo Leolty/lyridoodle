@@ -23,7 +23,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Lyridoodle asks Music which song is playing, and where in the song it is. To find lyrics, it sends the title and artist to LRCLIB and optionally LyricsDB, and requests matching AMLL files from GitHub.</string>
+	<string>Lyridoodle asks your selected player (Apple Music or Spotify) which song is playing, and where in the song it is. To find lyrics, it sends the title and artist to LRCLIB and optionally LyricsDB, and requests matching AMLL files from GitHub.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

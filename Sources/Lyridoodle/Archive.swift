@@ -11,23 +11,32 @@ struct Archive: Sendable {
   private func url(_ song: Recording, in folder: URL) -> URL {
     // Older downloads may have been matched against different guest credits.
     // Keep the identity of user imports stable across the stricter matcher.
-    let version = folder == cache ? "credits-v2\u{0}" : ""
+    let scope = [song.spotifyID, Recording.normalized(song.album)].joined(separator: "\u{0}")
+    let version = folder == library ? "" : "credits-v3\u{0}" + scope + "\u{0}"
     let key = version + [song.title, song.artist, String(song.duration.rounded())].joined(separator: "\u{0}")
     return folder.appending(
       path: SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined())
+  }
+  private var choices: URL { library.appending(path: "Choices") }
+  func chosen(_ song: Recording) -> Bool {
+    FileManager.default.fileExists(atPath: url(song, in: choices).path)
+  }
+  func choose(_ sheet: Sheet, for song: Recording) throws {
+    try FileManager.default.createDirectory(at: choices, withIntermediateDirectories: true)
+    try JSONEncoder().encode(sheet).write(to: url(song, in: choices), options: .atomic)
   }
   func imported(_ song: Recording) -> Bool {
     FileManager.default.fileExists(atPath: url(song, in: library).path)
   }
   func remove(_ song: Recording) throws {
-    try FileManager.default.removeItem(at: url(song, in: library))
+    try FileManager.default.removeItem(at: url(song, in: imported(song) ? library : choices))
   }
   static func lifetime(_ sheet: Sheet, extra: Bool) -> TimeInterval {
     sheet.complete ? 7 * 86400 : (extra ? 600 : 3600)
   }
   func read(_ song: Recording, extra: Bool) -> Sheet? {
-    let manual = imported(song)
-    let file = url(song, in: manual ? library : cache)
+    let manual = imported(song) || chosen(song)
+    let file = url(song, in: imported(song) ? library : manual ? choices : cache)
     guard let data = try? Data(contentsOf: file), data.count < 4_000_000,
       let sheet = try? JSONDecoder().decode(Sheet.self, from: data), !sheet.rows.isEmpty,
       sheet.rows.allSatisfy({ !$0.tokens.isEmpty && $0.start >= 0 && $0.end > $0.start }),

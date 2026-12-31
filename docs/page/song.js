@@ -51,8 +51,9 @@ const textOf = row => row.tokens.map(t => t.text).join("").trimEnd();
 /** Only a line longer than the whole Dock is split, and at a natural place. */
 function split(rows, room, measure) {
   const sections = [];
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     if (!row.tokens.length) continue;
+    const next = rows[index + 1]?.tokens[0]?.start ?? Infinity, first = sections.length;
     if (measure(textOf(row)) <= room) { sections.push(row); continue; }
     const tokens = [];
     for (const word of row.tokens) {
@@ -79,8 +80,21 @@ function split(rows, room, measure) {
           if (j === tokens.length - 1 && j > i + 2) j = last(j - 1) ?? j;
         }
       }
+      if (j < tokens.length && tokens[j].start >= min(next, endOf(row)) - 0.15) {
+        while (j > i + 1 && measure(tokens.slice(j - 1).map(t => t.text).join("").trim()) <= room) {
+          if (tokens[--j].start < min(next, endOf(row)) - 0.15) break;
+        }
+      }
       sections.push({ exact: row.exact, tokens: tokens.slice(i, j) });
       i = j;
+    }
+    if (sections.length > first + 1 && startOf(sections.at(-1)) >= next && next > startOf(row)) {
+      let from = sections.length - 1;
+      while (from > first && startOf(sections[from]) >= next) from--;
+      const anchor = startOf(sections[from]), ratio = (next - anchor) / max(0.001, endOf(row) - anchor);
+      for (let k = from; k < sections.length; k++) {
+        sections[k].tokens = sections[k].tokens.map(t => ({ ...t, start: anchor + (t.start - anchor) * ratio, end: anchor + (t.end - anchor) * ratio }));
+      }
     }
   }
   return sections;
@@ -177,7 +191,9 @@ export function solo({ lines }, i) {
     return lines[i].start - min(1, max(0.1, (lines[i].start - lines[i - 1].end) * 0.45));
   };
   const from = enter(i), next = i + 1 < lines.length ? enter(i + 1) : Infinity;
-  return { enter: from, rise: min(0.3, max(0.14, (lines[i].start - from) * 0.9)), leave: min(next, lines[i].end + 1.6) };
+  const end = lines[i].end, wait = next - end;
+  const leave = Number.isFinite(wait) ? next - max(0, wait - 1.6) * ease((wait - 5) / 3) : end + 1.6;
+  return { enter: from, rise: min(0.3, max(0.14, (lines[i].start - from) * 0.9)), leave };
 }
 /** Words that are sung for a long time. They rise a little with the voice. */
 export function heldOf(line) {
@@ -208,7 +224,7 @@ export function restAt({ lines: rows }, plan, opening, t) {
     since = (Number.isFinite(gone) ? gone : rows[i].end + 2) + 0.6;
   }
   const until = plan.lines[i + 1].appear;
-  return until - since > 4 && t >= since && t < until ? { since, until, x: rows[i + 1].x } : null;
+  return until - since > 1.5 && t >= since && t < until ? { since, until, x: rows[i + 1].x } : null;
 }
 const departure = line => {
   const last = line.words.at(-1);
@@ -358,7 +374,7 @@ export function makePlan(score, width, { opening = null, arrival = null } = {}) 
     const who = score.artist(p), last = rows[to - 1];
     const starts = q => q < count ? rows[score.passes[q][0]].start : Infinity;
     const handover = starts(p + 1), next = starts(p + 2), gap = handover - last.end;
-    const leave = last.end + max(0, gap >= INTERVAL ? 1.7 : min(gap, 0.9));
+    const leave = last.end + max(0, min(gap, 0.9 + 0.8 * ease((gap - 1) / 6)));
     const spot = p < count - 1 || count === 1
       ? seatOf(who) : seatOf(partner(who)) + (who === DOG ? 62 : 64);
     return {
@@ -381,8 +397,9 @@ export function makePlan(score, width, { opening = null, arrival = null } = {}) 
       const gap = turn.handover - row.end;
       if (after) {
         if (after.right + 10 > row.x && gap < INTERVAL) {
+          const quick = min(0.1, (after.start - row.start) * 0.32);
           mine.fade = gap > 0.5
-            ? [row.end + min(0.8, gap * 0.3), min(0.4, gap * 0.25)] : [after.start - 0.1, 0.1];
+            ? [row.end + (gap >= 1.3 ? min(1.65, gap * 0.36, gap - min(0.4, gap * 0.25) - 0.9) : gap * 0.36), min(0.4, gap * 0.25)] : [after.start - quick, quick];
         } else {
           const end = turns[row.pass + 1]?.last ?? i;
           for (let j = i + 2; j <= end; j++) {
@@ -403,7 +420,8 @@ export function makePlan(score, width, { opening = null, arrival = null } = {}) 
     if (i === 0) at = max(opening?.clear ?? -Infinity, begin - 2.4);
     else {
       at = rows[i - 1].start + 0.05;
-      if (row.start - rows[i - 1].end >= INTERVAL) at = row.start - 2.4;
+      const breathGap = row.start - rows[i - 1].end;
+      if (breathGap > 6) at = max(at, rows[i - 1].end + (breathGap - 2.4) * ease((breathGap - 6) / (INTERVAL - 6)));
       near(k => { at = max(at, lines[k].gone - 0.06); },
         k => rows[k].x < row.right + 10 && rows[k].right + 10 > row.x);
     }
@@ -476,9 +494,9 @@ export function makePlan(score, width, { opening = null, arrival = null } = {}) 
   }
 
   function animal(who, t) {
-    let mine = null;
-    for (let p = 0; p < turns.length && turns[p].start <= t; p++) if (score.artist(p) === who) mine = p;
-    if (mine === null) return before(who, t);
+    const current = rows[score.index(t)].pass;
+    const mine = score.artist(current) === who ? current : current - 1;
+    if (mine < 0 || turns[mine].start > t) return before(who, t);
     const turn = turns[mine], { trip } = turn;
     if (t < trip.leave) return write(who, t, turn);
     if (t < trip.arrive) {

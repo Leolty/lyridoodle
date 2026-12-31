@@ -5,6 +5,8 @@ struct Recording: Sendable, Equatable {
   var artist: String
   var duration: Double
   var genre = ""
+  var album = ""
+  var spotifyID = ""
   static func normalized(_ value: String) -> String {
     value.folding(
       options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive],

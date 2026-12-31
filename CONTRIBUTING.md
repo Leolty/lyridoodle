@@ -47,3 +47,10 @@ The page in [`docs`](docs) has no build step and no libraries. `page/animals.js`
 
 1. Put the new number into `VERSION`, and what is new into `CHANGELOG.md`.
 2. Push a tag such as `v1.2.0`. GitHub runs the tests, builds the disk image and publishes it with that part of the changelog.
+
+### Local release checks
+
+- Run `scripts/test.sh` and `scripts/build.sh --dist`. For a notarized image, set `SIGN_IDENTITY` to your Developer ID Application signing identity and `NOTARY_PROFILE` to a saved notarytool keychain profile before building. Keep credentials out of the repository. The default CI build still signs ad hoc.
+- Install the DMG on a clean Mac, then upgrade a previous installation. Check Automation denial and recovery for each player, login launch, switching while both players run, and paused and stopped playback.
+- Check macOS 14 and the current system, Intel and Apple silicon, standard and Retina displays. Move the Dock between displays, change magnification and enter a full-screen Space. Try widths near 340 and 380 points.
+- Launch the executable with `LYRIDOODLE_PACING=1` to log aggregate target intervals every 300 active frames. Close Settings during live measurements. Test fast handovers, long gaps, skipped tracks, seeking and cover changes. Compare speakers and Bluetooth with both estimated and word timing. Keep song names and lyrics out of logs.

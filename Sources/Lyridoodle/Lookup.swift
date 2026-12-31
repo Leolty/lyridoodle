@@ -5,6 +5,7 @@ struct LibraryRecord: Decodable {
   let artistName: String
   let duration: Double?
   let syncedLyrics: String?
+  var albumName: String?
 }
 
 actor Lookup {
@@ -53,7 +54,26 @@ actor Lookup {
       of: "+", with: "%2B")
     return parts.url!
   }
+  struct Choice: Sendable {
+    let credit: String
+    let album: String
+    let seconds: Double?
+    let sheet: Sheet
+  }
+
   static func best(_ data: Data, for song: Recording) throws -> Sheet? {
+    let choices = try versions(data, for: song)
+    let album = Recording.normalized(song.album)
+    let exact = choices.filter { !album.isEmpty && Recording.normalized($0.album) == album }
+    var best: Sheet?
+    for choice in exact.isEmpty ? choices : exact {
+      if let best, !choice.sheet.improves(best) { continue }
+      best = choice.sheet
+    }
+    return best
+  }
+
+  static func versions(_ data: Data, for song: Recording, manual: Bool = false) throws -> [Choice] {
     // Ignore an incomplete record without losing the other hits.
     struct Hit: Decodable {
       let record: LibraryRecord?
@@ -61,25 +81,43 @@ actor Lookup {
     }
     let records = try JSONDecoder().decode([Hit].self, from: data).compactMap(\.record)
     let candidates = records.filter { record in
-      guard let seconds = record.duration, abs(seconds - song.duration) <= 2.5,
+      guard let seconds = record.duration, abs(seconds - song.duration) <= (manual ? 8 : 2.5),
         record.syncedLyrics != nil
       else { return false }
       return song.sameVersion(record.trackName, record.artistName)
     }.sorted {
       abs(($0.duration ?? 0) - song.duration) < abs(($1.duration ?? 0) - song.duration)
     }
-    var fallback: Sheet?
+    var choices: [Choice] = []
     for item in candidates {
       let rows = Timings.lrc(item.syncedLyrics ?? "", duration: song.duration)
       guard !rows.isEmpty else { continue }
       let sheet = Sheet(rows: rows, source: "LRCLIB")
-      if let current = fallback {
-        if sheet.improves(current) { fallback = sheet }
-      } else {
-        fallback = sheet
-      }
+      choices.append(Choice(credit: item.artistName, album: item.albumName ?? "", seconds: item.duration, sheet: sheet))
     }
-    return fallback
+    return choices
+  }
+
+  func alternatives(_ song: Recording) async throws -> [Choice] {
+    var choices: [Choice] = []
+    var failed = false
+    for query in song.queries {
+      try Task.checkCancellation()
+      do {
+        let data = try await get(Self.search(query))
+        guard !data.isEmpty else { continue }
+        choices += try Self.versions(data, for: song, manual: true)
+      } catch { failed = true }
+    }
+    try Task.checkCancellation()
+    let other = await catalogued(song, all: true)
+    try Task.checkCancellation()
+    choices += other.sheets.map { Choice(credit: song.artist, album: "", seconds: nil, sheet: $0) }
+    if choices.isEmpty && (failed || other.failed) { throw URLError(.cannotLoadFromNetwork) }
+    var seen = Set<Data>()
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try choices.filter { seen.insert(try encoder.encode($0.sheet.rows)).inserted }
   }
 
   // AMLL is indexed by ID. Match its public catalogue locally, then request
@@ -87,7 +125,7 @@ actor Lookup {
   struct Catalogue {
     private struct Entry {
       let file: String
-      let names, artists: [String]
+      let names, artists, albums, spotify: [String]
     }
     private var titles = [String: [Entry]]()
 
@@ -102,7 +140,8 @@ actor Lookup {
           func values(_ key: String) -> [String] {
             fields.first { $0.first as? String == key }?.last as? [String] ?? []
           }
-          let entry = Entry(file: file, names: values("musicName"), artists: values("artists"))
+          let entry = Entry(file: file, names: values("musicName"), artists: values("artists"),
+                            albums: values("album"), spotify: values("spotifyId"))
           for key in Set(values("musicName").map({ Recording.normalized(Recording.base($0)) }))
           where !key.isEmpty {
             titles[key, default: []].append(entry)
@@ -114,10 +153,16 @@ actor Lookup {
     func files(for song: Recording) -> [String] {
       let key = Recording.normalized(Recording.base(song.title))
       let matches = titles[key] ?? []
-      return matches.filter { item in
+      let compatible = matches.filter { item in
+        if !song.spotifyID.isEmpty && !item.spotify.isEmpty && !item.spotify.contains(song.spotifyID) { return false }
         let credit = item.artists.joined(separator: ", ")
         return item.names.contains { song.sameVersion($0, credit) }
-      }.prefix(3).map(\.file)
+      }
+      let identified = compatible.filter { !song.spotifyID.isEmpty && $0.spotify.contains(song.spotifyID) }
+      let album = Recording.normalized(song.album)
+      let editions = compatible.filter { !$0.albums.isEmpty && !album.isEmpty && $0.albums.map(Recording.normalized).contains(album) }
+      let ranked = !identified.isEmpty ? identified : editions.isEmpty ? compatible : editions
+      return ranked.prefix(3).map(\.file)
     }
   }
 
@@ -172,11 +217,13 @@ actor Lookup {
   {
     try Task.checkCancellation()
     cache.removeAll { $0.3 <= Date() }
+    if let archive, archive.imported(song) || archive.chosen(song),
+       let manual = archive.read(song, extra: extra) { return manual }
     if let hit = cache.first(where: { $0.0 == song && $0.2 == extra }) { return hit.1 }
     var answer: Sheet?
     var fromDisk = false
     if let saved = archive?.read(song, extra: extra) {
-      if saved.source == Archive.own || !extra || saved.source == "LyricsDB" || saved.complete {
+      if !extra || saved.source == "LyricsDB" || saved.complete {
         return saved
       }
       answer = saved
@@ -233,7 +280,7 @@ actor Lookup {
   }
 
   /// Word timing from the AMLL database, and whether it could be reached.
-  private func catalogued(_ song: Recording) async -> ResultSet {
+  private func catalogued(_ song: Recording, all: Bool = false) async -> ResultSet {
     do {
       if index == nil {
         let raw = try await catalogue()
@@ -260,7 +307,7 @@ actor Lookup {
       guard !rows.isEmpty else { continue }
       let sheet = Sheet(rows: rows, source: "AMLL")
       sheets.append(sheet)
-      if sheet.complete { break }
+      if !all && sheet.complete { break }
     }
     return ResultSet(sheets: sheets, failed: failed)
   }

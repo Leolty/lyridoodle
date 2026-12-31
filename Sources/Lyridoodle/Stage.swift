@@ -30,6 +30,7 @@ final class Stage {
 
   private let shade = CAGradientLayer()
   private let touch: Touch
+  private var reduced = false
   private let flecks = Flecks()
   private let bubble = Dream()
   private let dots: Dots
@@ -64,7 +65,7 @@ final class Stage {
     side = max(0, min(40, dock.rect.minX - dock.screen.frame.minX, dock.screen.frame.maxX - dock.rect.maxX))
 
     var billing: Opening.Billing?
-    if let track {
+    if let track, width >= 380 {
       let title = Credit.line(track.headline, style: style, width: width, from: began ?? 0)
       if let began {
         billing = Opening.plan(title: title, began: began, voice: voice, room: width)
@@ -263,6 +264,7 @@ final class Stage {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     defer { CATransaction.commit() }
+    reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let ridge = followPointer(pointer, now: now)
 
     var poses = [Pose]()
@@ -278,6 +280,7 @@ final class Stage {
     }
     for i in poses.indices {
       poses[i].react(state, lead: i == 0, width: dock.rect.width)
+      if reduced { poses[i].reduceMotion() }
       poses[i].ridge = ridge
     }
 
@@ -324,7 +327,7 @@ final class Stage {
     if !due.isEmpty { painter.render(due) }
 
     bubble.layer.isHidden = true
-    if let dozing = poses.first(where: { $0.still > 0.3 && $0.turn == 0 && $0.air == 0 }) {
+    if !reduced, let dozing = poses.first(where: { $0.still > 0.3 && $0.turn == 0 && $0.air == 0 }) {
       bubble.sleep(
         dozing, floor: origin + ridge.rise(at: dozing.center), ink: style.ink)
     }
@@ -412,7 +415,7 @@ final class Stage {
       guard come > 0, go < 1 else { continue }
       let words = caption(i), sung = t >= line.start
       let ready = sung ? 1 : ease(1 - (line.start - t) / 0.32)
-      words.root.position.y = floor + 27 - 6 * (1 - come) + 8 * go
+      words.root.position.y = floor + 27 + (reduced ? 0 : -6 * (1 - come) + 8 * go)
       words.show(
         fill: !sung ? -.infinity : t < line.end ? line.tip(at: t) : .infinity,
         opacity: come * (1 - go) * mix(style.preview, 1, ready), time: sung && t < line.end ? t : nil, clock: t)
@@ -424,11 +427,12 @@ final class Stage {
 
   private func ink(_ line: Line, _ cue: Cue, floor: Double, pointer: CGPoint) {
     painter.paint = Style.rgb(style.tint(at: (cue.tip - line.x) / max(1, line.width)))
+    guard !reduced else { return }
     touch.draw(line: line, cue: cue, y: floor + 40)
     touch.stroke.opacity = Float(awayFromPointer(cue.tip, pointer))
   }
   private func rub(_ edge: Double, _ line: Line, by pose: Pose, _ t: Double, floor: Double) {
-    guard edge < line.right, pose.erase > 0.05 else { return }
+    guard !reduced, edge < line.right, pose.erase > 0.05 else { return }
     flecks.wipe(
       pose, at: edge, height: floor + 40, time: t,
       ink: style.tint(at: (edge - line.x) / max(1, line.width)), strength: pose.erase)
@@ -466,8 +470,8 @@ final class Stage {
       old.root.removeFromSuperlayer()
       captions[i] = nil
     }
-    for i in index..<min(plan.lines.count, index + 5)
-    where captions[i] == nil && !ordered.contains(i) && plan.lines[i].appear < t + 4
+    for i in index..<min(plan.lines.count, index + 6)
+    where captions[i] == nil && !ordered.contains(i) && plan.lines[i].appear < t + 5
       && plan.lines[i].gone > t
     {
       ordered.insert(i)

@@ -1,7 +1,25 @@
 import AppKit
 
-/// Reads what the Music app is playing. It never opens Music, never presses
-/// play, and changes nothing.
+enum Player: String, CaseIterable, Sendable {
+  case apple = "Apple Music", spotify = "Spotify"
+  var bundle: String { self == .apple ? "com.apple.Music" : "com.spotify.client" }
+  static var saved: Self { Self(rawValue: UserDefaults.standard.string(forKey: "Player") ?? "") ?? .apple }
+
+  func recording(title: String, artist: String, duration: Double, genre: String, album: String, uri: String) -> Recording? {
+    guard duration.isFinite, duration > 0, !title.isEmpty else { return nil }
+    var song = Recording(title: title, artist: artist, duration: duration, genre: genre, album: album)
+    if self == .spotify {
+      guard uri.range(of: "^spotify:track:[a-zA-Z0-9]{22}$", options: .regularExpression) != nil,
+            !artist.isEmpty else { return nil }
+      song.spotifyID = String(uri.suffix(22))
+      // Desktop builds normally report milliseconds. Older dictionaries say seconds.
+      if duration >= 10_000 { song.duration /= 1000 }
+    }
+    return song
+  }
+}
+
+/// Observe only the selected player. Never open it or change playback.
 @MainActor final class Music {
   enum State: Sendable {
     /// Music is closed or stopped.
@@ -11,7 +29,8 @@ import AppKit
     /// macOS does not let us ask.
     case denied
   }
-  private static let app = "com.apple.Music"
+  private(set) var player = Player.saved
+  private var generation = 0
   private let desk = Desk()
   private let artwork = Artwork()
   private var poll: Timer?
@@ -28,18 +47,24 @@ import AppKit
         self, selector: #selector(changed), name: name, object: nil)
     }
     DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(changed), name: Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil)
+    DistributedNotificationCenter.default().addObserver(
       self, selector: #selector(changed), name: Notification.Name("com.apple.Music.playerInfo"),
       object: nil)
   }
   @objc private func changed(_ note: Notification) {
+    if note.name.rawValue == "com.spotify.client.PlaybackStateChanged", player != .spotify { return }
+    if note.name.rawValue == "com.apple.Music.playerInfo", player != .apple { return }
     if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-      app.bundleIdentifier != Self.app
+      app.bundleIdentifier != player.bundle
     {
       return
     }
     if enabled { sample() }
   }
   func setEnabled(_ value: Bool) {
+    generation += 1
+    player = .saved
     enabled = value
     poll?.invalidate()
     misses = 0
@@ -49,20 +74,21 @@ import AppKit
   @objc func sample() {
     poll?.invalidate()
     guard enabled else { return }
-    guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.app).isEmpty else {
-      update?(.stopped)
-      return
-    }
     if asking {
       again = true
       return
     }
+    guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundle).isEmpty else {
+      update?(.stopped)
+      return
+    }
+    let ticket = generation
     asking = true
     Task {
-      let answer = await desk.ask()
+      let answer = await desk.ask(player)
       asking = false
       guard enabled else { return }
-      if again {
+      if again || ticket != generation {
         again = false
         sample()
         return
@@ -96,9 +122,14 @@ import AppKit
     poll = timer
   }
 
+  func embedded(_ track: Recording) async -> Sheet? {
+    guard enabled, player == .apple, UserDefaults.standard.bool(forKey: "EmbeddedLyrics") else { return nil }
+    return await artwork.embedded(track)
+  }
+
   /// The cover of the current song, from the Music app on this Mac.
   func cover(of track: Recording) async -> Data? {
-    guard enabled else { return nil }
+    guard enabled, player == .apple else { return nil }
     return await artwork.get(for: track)
   }
 }
@@ -111,7 +142,20 @@ private final class Desk: @unchecked Sendable {
     case denied, failed
   }
   private let queue = DispatchQueue(label: "com.leoii22.Lyridoodle.music", qos: .userInitiated)
-  private var script: NSAppleScript?
+  private var scripts: [Player: NSAppleScript] = [:]
+  static let spotify = """
+    if application id "com.spotify.client" is not running then return {0}
+    with timeout of 2 seconds
+      tell application id "com.spotify.client"
+        set activeState to player state
+        if activeState is stopped then return {0}
+        set theSong to current track
+        set trackURI to id of theSong
+        if trackURI does not start with "spotify:track:" then return {0}
+        return {name of theSong, artist of theSong, duration of theSong, "", activeState is playing, album of theSong, trackURI, player position}
+      end tell
+    end timeout
+    """
 
   private static let question = """
     if application id "com.apple.Music" is not running then return {0}
@@ -125,21 +169,28 @@ private final class Desk: @unchecked Sendable {
           set theGenre to genre of theSong
           if theGenre is missing value then set theGenre to ""
         end try
-        return {name of theSong, artist of theSong, duration of theSong, theGenre, activeState is not paused, player position}
+        set theAlbum to ""
+        try
+          set theAlbum to album of theSong
+          if theAlbum is missing value then set theAlbum to ""
+        end try
+        return {name of theSong, artist of theSong, duration of theSong, theGenre, activeState is not paused, theAlbum, "", player position}
       end tell
     end timeout
     """
 
-  func ask() async -> Answer {
+  func ask(_ player: Player) async -> Answer {
     await withCheckedContinuation { done in
-      queue.async { done.resume(returning: self.read()) }
+      queue.async { done.resume(returning: self.read(player)) }
     }
   }
-  private func read() -> Answer {
-    if script == nil {
-      script = NSAppleScript(source: Self.question)
-      script?.compileAndReturnError(nil)
+  private func read(_ player: Player) -> Answer {
+    if scripts[player] == nil {
+      let script = NSAppleScript(source: player == .apple ? Self.question : Self.spotify)
+      guard script?.compileAndReturnError(nil) == true else { return .failed }
+      scripts[player] = script
     }
+    let script = scripts[player]
     var error: NSDictionary?
     guard let reply = script?.executeAndReturnError(&error), error == nil else {
       let code = error?[NSAppleScript.errorNumber] as? Int
@@ -147,14 +198,15 @@ private final class Desk: @unchecked Sendable {
     }
     // The position is the last thing asked for.
     let now = CACurrentMediaTime()
-    guard reply.numberOfItems == 6 else { return .state(.stopped) }
+    guard reply.numberOfItems == 8 else { return .state(.stopped) }
     guard let title = reply.atIndex(1)?.stringValue, !title.isEmpty,
       let length = reply.atIndex(3)?.doubleValue, length > 0,
-      let position = reply.atIndex(6)?.doubleValue, position.isFinite
+      let position = reply.atIndex(8)?.doubleValue, position.isFinite
     else { return .state(.stopped) }
-    let song = Recording(
+    guard let song = player.recording(
       title: title, artist: reply.atIndex(2)?.stringValue ?? "", duration: length,
-      genre: reply.atIndex(4)?.stringValue ?? "")
+      genre: reply.atIndex(4)?.stringValue ?? "", album: reply.atIndex(6)?.stringValue ?? "",
+      uri: reply.atIndex(7)?.stringValue ?? "") else { return .state(.stopped) }
     return .state(
       .track(
         song, position: max(0, position), playing: reply.atIndex(5)?.booleanValue ?? false, at: now))
@@ -166,7 +218,12 @@ private final class Desk: @unchecked Sendable {
 private actor Artwork {
   typealias Descriptor = NSAppleEventDescriptor
 
-  func get(for track: Recording) -> Data? {
+  func embedded(_ track: Recording) -> Sheet? {
+    guard let text = get(for: track, lyrics: true) else { return nil }
+    return Archive.parse(text, duration: track.duration, source: "Music library")
+  }
+
+  func get(for track: Recording, lyrics: Bool = false) -> Data? {
     guard !Task.isCancelled else { return nil }
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else { return nil }
     let target = Descriptor(processIdentifier: app.processIdentifier)
@@ -192,7 +249,17 @@ private actor Artwork {
     guard let current = read(0x7054726b, of: .null()),
           read(0x706e616d, of: current)?.stringValue == track.title,
           read(0x70417274, of: current)?.stringValue ?? "" == track.artist,
-          let art = object(0x63417274, OSType(formAbsolutePosition), Descriptor(int32: 1), in: current),
+          track.album.isEmpty || read(0x70416c62, of: current)?.stringValue == track.album
+    else { return nil }
+    if lyrics {
+      // pDur and pLyr. No location lookup, file access or network fallback.
+      guard let seconds = read(0x70447572, of: current)?.doubleValue,
+            abs(seconds - track.duration) < 0.5,
+            let text = read(0x704c7972, of: current)?.stringValue,
+            text.utf8.count < 2_000_000 else { return nil }
+      return Data(text.utf8)
+    }
+    guard let art = object(0x63417274, OSType(formAbsolutePosition), Descriptor(int32: 1), in: current),
           let data = read(0x70526177, of: art)?.data,
           data.count > 100, data.count < 40_000_000
     else { return nil }

@@ -10,6 +10,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var item: NSStatusItem!
   private let songItem = NSMenuItem(), artistItem = NSMenuItem(), statusItem = NSMenuItem()
   private var toggle: NSMenuItem!, plainItem: NSMenuItem!, fileItem: NSMenuItem!, onlineItem: NSMenuItem!
+  private var versionItem: NSMenuItem!
+  private var choosing: Task<Void, Never>?
   private var following = UserDefaults.standard.bool(forKey: "FollowMusic")
   private var hidden = false
 
@@ -60,6 +62,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(.separator())
     toggle = add("", #selector(toggleLyrics))
     plainItem = add("Doodless", #selector(toggleDoodles))
+    versionItem = add("Choose Lyrics…", #selector(chooseLyrics))
     fileItem = add("Use a Lyrics File for This Song…", #selector(loadFile))
     onlineItem = add("Use Online Lyrics Again", #selector(forgetFile))
     menu.addItem(.separator())
@@ -88,7 +91,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     plainItem.state = wardrobe.style.doodless == true ? .on : .off
     let playing = following && conductor.song != nil
     fileItem.isHidden = !playing
-    onlineItem.isHidden = !playing || !(conductor.song.map { Archive().imported($0) } ?? false)
+    let imported = conductor.song.map { Archive().imported($0) } ?? false
+    versionItem.isHidden = !playing || imported
+    onlineItem.title = imported ? "Remove Imported Lyrics" : "Use Automatic Lyrics"
+    onlineItem.isHidden = !playing || !(imported || (conductor.song.map { Archive().chosen($0) } ?? false))
 
     wardrobe.following = following
     wardrobe.trouble = status == .denied
@@ -133,10 +139,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       style.save()
       self?.conductor.style = style
     }
+    wardrobe.onPlayer = { [weak self] player in
+      self?.choosing?.cancel()
+      self?.versionItem.title = "Choose Lyrics…"
+      UserDefaults.standard.set(player.rawValue, forKey: "Player")
+      guard let self, self.following, !self.hidden else { return }
+      self.conductor.follow()
+    }
     wardrobe.onFollow = { [weak self] in self?.follow($0) }
     wardrobe.onDelay = { [weak self] in
       UserDefaults.standard.set($0, forKey: "DelayMS")
       self?.conductor.retime()
+    }
+    wardrobe.onEmbedded = { [weak self] value in
+      UserDefaults.standard.set(value, forKey: "EmbeddedLyrics")
+      self?.conductor.lookAgain()
     }
     wardrobe.onExtra = { [weak self] in
       UserDefaults.standard.set($0, forKey: "ExtraLyrics")
@@ -157,6 +174,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   // MARK: Your own lyrics
 
+  @objc private func chooseLyrics() {
+    guard let track = conductor.song else { return }
+    choosing?.cancel()
+    versionItem.title = "Looking for Versions…"
+    choosing = Task {
+      defer { if !Task.isCancelled { versionItem.title = "Choose Lyrics…" } }
+      do {
+        let choices = try await Lookup.shared.alternatives(track)
+        guard !Task.isCancelled, conductor.song == track, !Archive().imported(track) else { return }
+        let alert = NSAlert()
+        alert.messageText = track.title
+        NSApp.activate(ignoringOtherApps: true)
+        guard !choices.isEmpty else {
+          alert.informativeText = "No timed versions found. You can still choose a local LRC or TTML file from the menu."
+          alert.runModal()
+          return
+        }
+        alert.informativeText = "Choose a version for this recording. You can return to automatic matching in the menu."
+        let preview = VersionPreview(choices)
+        alert.accessoryView = preview.view
+        alert.addButton(withTitle: "Use These Lyrics")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, conductor.song == track else { return }
+        let sheet = choices[preview.picker.indexOfSelectedItem].sheet
+        try Archive().choose(sheet, for: track)
+        conductor.use(sheet, for: track)
+      } catch {
+        if !Task.isCancelled && conductor.song == track { NSApp.presentError(error) }
+      }
+    }
+  }
   @objc private func forgetFile() {
     guard let song = conductor.song else { return }
     do {
@@ -188,5 +236,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.conductor.use(local, for: track)
       } catch { NSApp.presentError(error) }
     }
+  }
+}
+
+@MainActor private final class VersionPreview: NSObject {
+  let picker = NSPopUpButton(frame: NSRect(x: 0, y: 88, width: 340, height: 26))
+  let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 114))
+  let detail = NSTextField(labelWithString: "")
+  let choices: [Lookup.Choice]
+  init(_ choices: [Lookup.Choice]) {
+    self.choices = choices
+    super.init()
+    for (i, item) in choices.enumerated() {
+      let duration = item.seconds.map { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) } ?? ""
+      let name = [item.sheet.source, duration, item.credit, item.album].filter { !$0.isEmpty }.joined(separator: " · ")
+      picker.addItem(withTitle: "\(i + 1). \(name)")
+    }
+    picker.target = self
+    picker.action = #selector(show)
+    detail.frame = NSRect(x: 4, y: 0, width: 332, height: 80)
+    detail.maximumNumberOfLines = 4
+    detail.lineBreakMode = .byTruncatingTail
+    view.addSubview(picker)
+    view.addSubview(detail)
+    show()
+  }
+  @objc func show() {
+    let sheet = choices[picker.indexOfSelectedItem].sheet
+    detail.stringValue = ([sheet.timingDescription] + sheet.rows.prefix(3).map {
+      String(format: "%d:%02d   %@", Int($0.start) / 60, Int($0.start) % 60, $0.text)
+    }).joined(separator: "\n")
   }
 }

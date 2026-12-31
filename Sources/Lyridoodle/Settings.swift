@@ -5,11 +5,15 @@ import SwiftUI
 /// What the settings show, and what happens when they change.
 @MainActor final class Wardrobe: ObservableObject {
   @Published var style: Style { didSet { if style != oldValue { onStyle?(style) } } }
+  @Published var player = Player.saved
+  var onPlayer: ((Player) -> Void)?
   @Published var following = false
   @Published var status = ""
   @Published var song: Recording?
   @Published var cover: Pigment?
   @Published var delay = UserDefaults.standard.integer(forKey: "DelayMS")
+  @Published var embedded = UserDefaults.standard.bool(forKey: "EmbeddedLyrics")
+  var onEmbedded: ((Bool) -> Void)?
   @Published var extra = UserDefaults.standard.bool(forKey: "ExtraLyrics")
   @Published var login = SMAppService.mainApp.status == .enabled
   @Published var trouble = false
@@ -75,10 +79,15 @@ struct SettingsView: View {
         isOn: Binding(
           get: { wardrobe.following }, set: { wardrobe.onFollow?($0) })
       ) {
-        Text("Follow Apple Music").fontWeight(.medium)
+        Text("Follow \(wardrobe.player.rawValue)").fontWeight(.medium)
         Text(wardrobe.status)
       }
       .toggleStyle(.switch)
+      Picker("Player", selection: $wardrobe.player) {
+        ForEach(Player.allCases, id: \.self) { player in Text(player.rawValue).tag(player) }
+      }
+      .pickerStyle(.segmented)
+      .onChange(of: wardrobe.player) { _, player in wardrobe.onPlayer?(player) }
       if wardrobe.trouble {
         Button("Open Privacy & Security…") {
           NSWorkspace.shared.open(
@@ -95,6 +104,10 @@ struct SettingsView: View {
 
   private var lettering: some View {
     Section("Lettering") {
+      if let song = wardrobe.song, wardrobe.style.family == Style.byGenre {
+        LabeledContent(song.genre.isEmpty ? "Default" : Style.genres[Style.group(song.genre)].name, value: look.family)
+          .font(.caption).foregroundStyle(.secondary)
+      }
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
         ForEach(Typeface.all, id: \.name) { face in
           Chip(selected: wardrobe.style.family == face.name) {
@@ -129,8 +142,12 @@ struct SettingsView: View {
           get: { wardrobe.style.automatic },
           set: { wardrobe.style.automatic = $0 })
       ) {
-        Text("Match the album cover")
-        Text("Songs without a cover get a color of their own.")
+        Text(wardrobe.player == .spotify ? "Choose a color for each song" : "Match the album cover")
+        if let song = wardrobe.song, wardrobe.style.automatic {
+          Text(wardrobe.cover == nil ? "Song palette · " + Style.washes[song.paletteIndex].0 : "From this album cover")
+        } else {
+          Text(wardrobe.player == .spotify ? "Spotify artwork stays online." : "Songs without a cover get a color of their own.")
+        }
       }
       HStack(spacing: 0) {
         ForEach(0..<12, id: \.self) { i in
@@ -189,6 +206,13 @@ struct SettingsView: View {
           wardrobe.delay == 0
             ? "As it comes"
             : "\(abs(wardrobe.delay)) ms \(wardrobe.delay < 0 ? "earlier" : "later")")
+      }
+      if wardrobe.player == .apple {
+        Toggle(isOn: $wardrobe.embedded) {
+          Text("Check my Music library")
+          Text("Try timed lyrics saved in your tracks if online matching fails. They stay on this Mac.")
+        }
+        .onChange(of: wardrobe.embedded) { _, value in wardrobe.onEmbedded?(value) }
       }
       Toggle(
         isOn: Binding(

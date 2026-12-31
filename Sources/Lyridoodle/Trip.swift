@@ -135,6 +135,7 @@ struct Trip {
     if back <= 0 {
       pose.center = off + min(40, max(0, room - 34 - off)) * out
       pose.air = height(out)
+      pose.returnFade = 1 - ease(out / 0.7)
       pose.writing = tool * (1 - ease((t - leave) / (0.2 * pace)))
       pose.opacity = 1 - ease((out - 0.86) / 0.12)
       pose.travel = from + 9 * out
@@ -142,6 +143,7 @@ struct Trip {
     } else {
       pose.center = spot - 34 * (1 - back)
       pose.air = height(1 - back)
+      pose.returnFade = ease((back - 0.3) / 0.7)
       pose.size = sits ? 0.88 : 1
       pose.opacity = (sits ? 0.8 : 1) * ease(back / 0.14)
       pose.travel = spot - 9 * (1 - back)

@@ -6,6 +6,9 @@ import QuartzCore
 /// A timer of 48 beats a second on a screen of 60 shows some frames twice and
 /// others once, which looks like a stutter in a steady walk.
 @MainActor final class Ticker: NSObject {
+  private let measuring = ProcessInfo.processInfo.environment["LYRIDOODLE_PACING"] == "1"
+  private var previous = 0.0, worst = 0.0
+  private var samples = 0, late = 0
   private weak var view: NSView?
   private var link: CADisplayLink?
   private var timer: Timer?
@@ -14,6 +17,7 @@ import QuartzCore
   var tick: ((Double) -> Void)?
 
   func run(_ rate: Double, in view: NSView?) {
+    if self.rate != rate { previous = 0 }
     if self.rate == rate, self.view === view, link != nil || timer != nil { return }
     if let link, self.view === view, rate >= 15 {
       self.rate = rate
@@ -46,7 +50,26 @@ import QuartzCore
     timer?.invalidate()
     timer = nil
     rate = 0
+    previous = 0
   }
-  @objc private func frame(_ link: CADisplayLink) { tick?(link.targetTimestamp) }
+  @objc private func frame(_ link: CADisplayLink) {
+    if measuring && rate == 60 {
+      let now = link.targetTimestamp
+      if previous > 0 {
+        let gap = (now - previous) * 1000
+        worst = max(worst, gap)
+        if gap > 25 { late += 1 }
+        samples += 1
+        if samples == 300 {
+          NSLog("Pacing: %d active frames, %d above 25ms, worst %.1fms", samples, late, worst)
+          samples = 0
+          late = 0
+          worst = 0
+        }
+      }
+      previous = now
+    }
+    tick?(link.targetTimestamp)
+  }
   @objc private func beat() { tick?(CACurrentMediaTime()) }
 }

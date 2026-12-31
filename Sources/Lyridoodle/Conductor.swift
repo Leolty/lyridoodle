@@ -8,9 +8,9 @@ import AppKit
 
     var text: String {
       switch self {
-      case .resting: return "Not following Apple Music"
+      case .resting: return "Not following playback"
       case .hidden: return "Hidden"
-      case .waiting: return "Waiting for Music"
+      case .waiting: return "Waiting for playback"
       case .paused: return "Paused"
       case .searching: return "Looking for lyrics…"
       case .silent: return "No timed lyrics for this song"
@@ -71,12 +71,13 @@ import AppKit
   private var pending: (sheet: Sheet, at: Double, row: Double, artist: Artist)?
   private var paused: (position: Double, since: Double)?
   private var stopped: Double?
+  private var lookupID = 0
   private var reading: Task<Void, Never>?, artwork: Task<Void, Never>?, restyling: Task<Void, Never>?
   private(set) var shortDock = false { didSet { if shortDock != oldValue { note() } } }
   private var checked = 0.0
   private var lastPointer: CGPoint?
 
-  init(find: Finder? = nil) {
+  init(find: Finder? = nil, prepareStage: Bool = true) {
     self.find = find ?? { try await Lookup.shared.resolve($0, extra: $1, early: $2) }
     music.update = { [weak self] in self?.receive($0) }
     ticker.tick = { [weak self] in self?.frame($0) }
@@ -86,6 +87,7 @@ import AppKit
     NotificationCenter.default.addObserver(
       self, selector: #selector(moved), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
+    guard prepareStage else { return }
     Task {
       await Task.detached(priority: .userInitiated) { Painter.prepare() }.value
       prepared = true
@@ -98,6 +100,7 @@ import AppKit
   func follow() {
     clear()
     rehearsing = false
+    resting = nil
     status = .waiting
     music.setEnabled(true)
   }
@@ -123,28 +126,35 @@ import AppKit
   }
   /// Ask again, after a file or a source was added or taken away.
   func lookAgain() {
-    guard let track = song, !rehearsing else { return }
+    guard let track = song, !rehearsing, stopped == nil else { return }
+    lookupID += 1
+    let id = lookupID
+    reading?.cancel()
     Task {
       await Lookup.shared.forget(track)
-      guard song == track else { return }
+      guard song == track, lookupID == id else { return }
       sheet = nil
       turn = nil
       pending = nil
       voice = .unknown
       status = .searching
+      build(seamless: true)
       read(track)
     }
   }
   func use(_ local: Sheet, for track: Recording) {
     Task { await Lookup.shared.forget(track) }
     guard song == track, stopped == nil else { return }
+    lookupID += 1
     reading?.cancel()
     sheet = nil
+    turn = nil
     pending = nil
     accept(local, for: track)
   }
 
   private func clear() {
+    lookupID += 1
     reading?.cancel()
     artwork?.cancel()
     restyling?.cancel()
@@ -179,6 +189,7 @@ import AppKit
     guard !rehearsing else { return }
     switch state {
     case .denied:
+      resting = nil
       clear()
       status = .denied
     case .stopped:
@@ -206,6 +217,7 @@ import AppKit
 
   /// Wake up and walk home.
   private func leave() {
+    lookupID += 1
     reading?.cancel()
     artwork?.cancel()
     status = .waiting
@@ -238,11 +250,12 @@ import AppKit
 
   private func keepTime(_ position: Double, playing: Bool, at time: Double) {
     if playing {
+      let resumedAfterSeek = paused.map { abs($0.position - position) > 0.22 } ?? false
       let wasPaused = paused != nil
       paused = nil
       let jumped = clock.sample(position, at: time, reset: wasPaused)
       if wasPaused { statusOfSheet() }
-      if jumped && !wasPaused { seek() }
+      if resumedAfterSeek || (jumped && !wasPaused) { seek() }
       if wasPaused, stage != nil { run(60) }
     } else {
       let before = paused?.position
@@ -272,19 +285,32 @@ import AppKit
   // MARK: The words
 
   private func read(_ track: Recording) {
+    lookupID += 1
     reading?.cancel()
+    let id = lookupID
     let extra = extra
     let find = find
     reading = Task { [weak self] in
       do {
         let found = try await find(track, extra) { [weak self] early in
-          await self?.accept(early, for: track)
+          await self?.receiveEarly(early, for: track, id: id)
         }
         guard !Task.isCancelled, let self, self.song == track else { return }
-        if let found { self.accept(found, for: track) } else { self.nothing(.silent) }
+        if let found {
+          self.accept(found, for: track)
+        } else if let saved = await self.music.embedded(track) {
+          self.receiveEarly(saved, for: track, id: id)
+        } else if !Task.isCancelled && self.lookupID == id {
+          self.nothing(.silent)
+        }
       } catch {
         guard !Task.isCancelled, let self, self.song == track else { return }
         guard self.sheet == nil else { return }
+        if let saved = await self.music.embedded(track) {
+          self.receiveEarly(saved, for: track, id: id)
+          return
+        }
+        guard !Task.isCancelled, self.lookupID == id else { return }
         self.nothing(.offline)
         try? await Task.sleep(for: .seconds(25))
         guard !Task.isCancelled, self.song == track, self.sheet == nil else { return }
@@ -292,9 +318,13 @@ import AppKit
       }
     }
   }
+  private func receiveEarly(_ early: Sheet, for track: Recording, id: Int) {
+    guard id == lookupID else { return }
+    accept(early, for: track)
+  }
   private func nothing(_ reason: Status) {
     guard sheet == nil else { return }
-    status = reason
+    status = paused == nil ? reason : .paused
     if case .unknown = voice {
       voice = .none(known: now)
       if stage != nil { build(seamless: true) }
@@ -373,7 +403,7 @@ import AppKit
     guard prepared, let song else { return }
     let prior = stage
     let measured = Dock.measure()
-    shortDock = measured.map { $0.rect.width < 380 } ?? false
+    shortDock = measured.map { $0.rect.width < 340 } ?? false
     guard let dock = measured, !shortDock else {
       // Hidden, on the side, or behind a full-screen app. Look again soon.
       stage = nil
@@ -391,8 +421,10 @@ import AppKit
     do {
       let scale = Int(dock.screen.backingScaleFactor)
       if painter?.scale != scale { painter = try Painter(scale: scale) }
+      var look = style.forSong(song, cover: cover)
+      if dock.rect.width < 380 { look.size = min(look.size, 18) }
       let next = try Stage(
-        dock, sheet: sheet, style: style.forSong(song, cover: cover), renderer: painter,
+        dock, sheet: sheet, style: look, renderer: painter,
         track: song, began: began, voice: voice, joined: joined, turn: turn)
       let same: Bool
       switch (prior?.billing, next.billing) {

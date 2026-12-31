@@ -21,6 +21,7 @@ struct Pose {
   var stretch: Double = 0
   var size: Double = 1
   /// Height above the Dock during a hop. Below zero is behind its edge.
+  var returnFade: Double = 1
   var air: Double = 0
   var opacity: Double = 1
 
@@ -91,4 +92,19 @@ struct Skull {
   }
   static func * (f: Skull, v: V) -> V { f.forward * v.x + f.up * v.y + f.side * v.z }
   func local(_ v: V) -> V { V(simd_dot(v, forward), simd_dot(v, up), simd_dot(v, side)) }
+}
+
+extension Pose {
+  /// Take the stretch out of the body without moving the point of contact.
+  mutating func reduceMotion() {
+    center -= (artist == .pencil ? -5 : 4) * stretch
+    stretch = 0
+    stride *= 0.28
+    paw = 0
+    if air != 0 {
+      // Crossfade at the ends of the return arc instead of jumping.
+      opacity *= returnFade
+      air = 0
+    }
+  }
 }

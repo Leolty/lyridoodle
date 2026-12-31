@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+- Choose Apple Music or Spotify for Mac in Settings. Your current player stays selected across launches.
+- Compare timed versions in the menu bar and remember a choice on this Mac. Album and Spotify identifiers stay local.
+- Optionally check timed lyrics embedded in Music tracks when online matching fails.
+- Keep short pauses readable, soften the return trip with Reduce Motion, and fit Docks down to 340 points.
+- See the current automatic lettering and paint in Settings.
+
 ## 1.2.1
 
 - A complete lyric match can start the show while the other service is still looking. Cached lines stay available when an optional lookup fails.

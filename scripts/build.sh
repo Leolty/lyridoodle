@@ -5,6 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="build/Lyridoodle.app"
 mode="${1:-}"
+if [[ -n "${NOTARY_PROFILE:-}" && ( -z "${SIGN_IDENTITY:-}" || "$SIGN_IDENTITY" == "-" || "$mode" != --dist ) ]]; then
+    echo "Notarization requires --dist and a Developer ID signing identity." >&2
+    exit 1
+fi
 if [[ "$mode" == --dist ]]; then archs=(arm64 x86_64); else archs=("$(uname -m)"); fi
 
 compile() { swift build -c release --product Lyridoodle --triple "$1-apple-macosx14.0" --scratch-path ".build/$1" "${@:2}"; }
@@ -36,5 +40,15 @@ else
     ln -s /Applications "$folder/Applications"
     hdiutil create -quiet -volname Lyridoodle -srcfolder "$folder" -format UDZO "$image"
     rm -rf "$folder"
+fi
+if [[ -n "${SIGN_IDENTITY:-}" && "$SIGN_IDENTITY" != "-" ]]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$image"
+    codesign --verify --strict "$image"
+fi
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$image"
+    xcrun stapler validate "$image"
+    spctl --assess --type open --context context:primary-signature "$image"
 fi
 (cd build && shasum -a 256 Lyridoodle.dmg | tee Lyridoodle.dmg.sha256)
