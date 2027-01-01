@@ -20,10 +20,10 @@ try {
   root.classList.remove("live");
 }
 
-const songs = await fetch("page/songs.json").then(r => r.json());
+const songs = await fetch("page/songs.json?v=2").then(r => r.json());
 for (const song of songs) song.rows = song.lines.map(([from, to, text]) => ({ exact: false, tokens: estimate(text, from, to) }));
 const album = (song, tag = "div", soon = false) => {
-  const one = make(`<${tag} class="album"><span class="sleeve"><img src="page/covers/${song.id}.webp" alt="" width="720" height="720"${soon ? "" : ` loading="lazy"`}></span><b></b><small></small></${tag}>`);
+  const one = make(`<${tag} class="album"><span class="sleeve"><img src="page/covers/${song.id}.webp?v=2" alt="" width="720" height="720"${soon ? "" : ` loading="lazy"`}></span><b></b><small></small></${tag}>`);
   $("b", one).textContent = song.title;
   $("small", one).textContent = song.artist;
   return one;
@@ -43,7 +43,7 @@ if (painter) {
 async function breathe(song) {
   breathe.last = song;
   const picture = new Image();
-  picture.src = `page/air/${song.id}.webp`;
+  picture.src = `page/air/${song.id}.webp?v=2`;
   await picture.decode().catch(() => {});
   if (breathe.last !== song) return;
   for (const air of $$(".air")) {

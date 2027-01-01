@@ -10,7 +10,7 @@ import { DOG, FOX, Painter, pose, TILE } from "/docs/page/animals.js";
 import { estimate } from "/docs/page/song.js";
 import { Stage, channels } from "/docs/page/stage.js";
 
-const folder = new URLSearchParams(location.search).get("songs") ?? "/docs/page";
+const folder = "/docs/page";
 const songs = Object.fromEntries((await (await fetch(`${folder}/songs.json`)).json()).map(song =>
   [song.id, { ...song, rows: song.lines.map(([from, to, text]) => ({ exact: false, tokens: estimate(text, from, to) })) }]));
 await Promise.all(["fable", "gothic", "butter", "butter-by", "valentine", "valentine-by", "marquee", "marquee-by", "opera"].map(f => document.fonts.load(`22px ${f}`)));

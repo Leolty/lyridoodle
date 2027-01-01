@@ -18,7 +18,7 @@
   --floor: calc(var(--tile) * 1.3 + clamp(150px, 16vw, 216px));
 }
 * { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; background: #403548; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; background: #2d4142; }
 body {
   color: var(--ink); overflow-x: clip; -webkit-font-smoothing: antialiased;
   font: 400 1.1875rem/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
